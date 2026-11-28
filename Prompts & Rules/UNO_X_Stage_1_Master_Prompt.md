@@ -78,8 +78,7 @@ Before creating, deleting, moving or editing files:
 9.  Do not overwrite or delete useful files merely to impose a new
     folder structure.
 10. If the workspace is empty, initialize the Flutter project **in the
-    current workspace**, not inside an unnecessary second nested
-    directory.
+    current workspace**
 
 If the project already contains code, assess its state before deciding
 whether to extend, repair or refactor it. Prefer incremental, safe
