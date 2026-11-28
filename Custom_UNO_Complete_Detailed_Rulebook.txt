@@ -1,0 +1,557 @@
+CUSTOM UNO COMPLETE GAME RULEBOOK & GAMEPLAY SPECIFICATION Version 2.0 —
+Detailed consolidated specification Purpose: Main reference for
+implementing the Android Flutter game.
+
+IMPORTANT READING NOTE This document combines: 1. The classic UNO-style
+rules that the user wants to retain. 2. The user’s explicitly customized
+rules. 3. The exact card quantities for the 116-card deck. 4.
+Application/game-flow requirements discussed so far.
+
+Where a rule has not yet been decided, it is marked “TO DECIDE LATER”.
+Do not silently invent a rule for those cases.
+
+======================================================================
+PART 1 — GAME OVERVIEW
+======================================================================
+
+1.1 Game identity - Working name: Custom UNO. - Platform: Android
+phones. - Framework/language: Flutter and Dart. - Game type: Turn-based,
+colour-and-symbol matching card game. - The supplied card images are
+visual references only. The actual card faces should be recreated using
+Flutter drawing/widgets rather than used as the in-game card image
+files. - The game must be playable offline. No account, server, or
+internet connection is required for core gameplay.
+
+1.2 Players - Support 2, 3, or 4 total players. - Initial mode: one
+human player and CPU opponents. - Therefore, support: - 2 players: 1
+human + 1 CPU. - 3 players: 1 human + 2 CPUs. - 4 players: 1 human + 3
+CPUs. - Each player starts with 7 cards.
+
+1.3 Winning and game duration - There is NO points system and NO
+score-total system. - Players are ranked by the order in which they
+empty their hands. - First player to finish is 1st place; next is 2nd
+place, and so on. - Finishing does not end the whole game. The finished
+player leaves active play and the remaining active players continue. -
+The game ends when all players have finished, except that the human may
+choose to leave after finishing and watching is optional. - If the human
+finishes while CPUs remain, offer WATCH and LEAVE: - WATCH: human
+becomes a spectator; CPUs continue playing automatically. - LEAVE:
+return to the main menu. - When all players finish, automatically show
+the final results screen.
+
+======================================================================
+PART 2 — COMPLETE CARD DECK: 116 CARDS
+======================================================================
+
+There are four card colours: - Red - Green - Blue - Yellow
+
+The complete deck contains exactly 116 cards.
+
+2.1 Number cards — 76 cards
+
+For EACH of the four colours: - Number 0: 1 card. - Number 1: 2 cards. -
+Number 2: 2 cards. - Number 3: 2 cards. - Number 4: 2 cards. - Number 5:
+2 cards. - Number 6: 2 cards. - Number 7: 2 cards. - Number 8: 2
+cards. - Number 9: 2 cards.
+
+Per-colour total: 1 + (9 numbers × 2) = 19 cards.
+
+All four colours: 19 × 4 = 76 number cards.
+
+2.2 Normal coloured action cards — 24 cards
+
+For EACH colour: - Skip: 2 cards. - Reverse: 2 cards. - Draw Two (+2): 2
+cards.
+
+Per-colour total: 6 cards. All four colours: 6 × 4 = 24 cards.
+
+2.3 Wild cards — 8 cards
+
+These cards do not have a fixed colour: - Wild: 4 cards. - Wild Draw
+Four (+4): 4 cards.
+
+Wild and Wild +4 are separate card types: - Wild: choose a colour, no
+draw penalty. - Wild +4: choose a colour; next player automatically
+draws four and loses their turn.
+
+2.4 Custom Skip Everyone cards — 8 cards
+
+For EACH colour: - Skip Everyone: 2 cards.
+
+Total: 8 cards.
+
+The Skip Everyone card is the user’s new custom card. Its visual symbol
+is a circular design with one arrow, distinct from the normal Reverse
+card’s two-arrow symbol and normal Skip card’s skip symbol.
+
+2.5 Full deck total
+
+Number cards 76 Skip cards 8 Reverse cards 8 Draw Two (+2) cards 8 Wild
+cards 4 Wild Draw Four (+4) cards 4 Custom Skip Everyone cards 8
+———————————————— TOTAL 116
+
+2.6 Card count per colour
+
+For EACH colour: - Number cards: 19. - Skip: 2. - Reverse: 2. - +2: 2. -
+Skip Everyone: 2. - Coloured cards per colour: 27.
+
+Across four colours: 27 × 4 = 108 coloured cards. Add 4 Wild + 4 Wild +4
+= 8 colourless cards. Grand total = 116.
+
+======================================================================
+PART 3 — CARD MATCHING: WHICH CARD CAN BE PLAYED?
+======================================================================
+
+3.1 General matching rule A player may normally play a card if it
+matches the current active colour OR matches the number/symbol/action
+type of the top discard card.
+
+Examples: - Top card Red 5: - Red 8: valid (same colour). - Green 5:
+valid (same number). - Blue 5: valid (same number). - Yellow 5: valid
+(same number). - Green 8: not valid (neither colour nor number
+matches). - Wild: valid. - Wild +4: valid under the game’s Wild +4 play
+rule. - Top card Red Skip: - Green Skip: valid (same action
+symbol/type). - Red 5: valid (same colour). - Blue Skip: valid (same
+action symbol/type). - Top card Blue Reverse: - Yellow Reverse: valid
+(same action symbol/type). - Blue 7: valid (same colour).
+
+3.2 Wild matching - A Wild can be played without matching the current
+colour. - After playing Wild, its player selects one of the four
+colours. - The selected colour becomes the active colour for the next
+player. - A player may play another Wild on a Wild-selected colour if
+they have one. - Otherwise, the next player must play a card matching
+the selected colour or draw according to the normal drawing rule.
+
+3.3 Special +2 stacking - The +2 stacking rule overrides normal colour
+matching. - Any colour +2 may be stacked on any other +2. - Example: Red
++2 can be followed by Blue +2, Green +2, or Yellow +2.
+
+======================================================================
+PART 4 — SETUP AND STARTING THE GAME
+======================================================================
+
+4.1 Deal 1. Create and shuffle the complete 116-card deck. 2. Deal
+exactly 7 cards to each player. 3. Put all remaining cards face-down as
+the draw pile.
+
+4.2 Choose the opening discard card 1. Reveal a card from the draw pile.
+2. If it has a fixed colour, place it face-up as the opening discard
+card and use its colour as the starting active colour. 3. If it is a
+colourless Wild or Wild +4, leave it in the discard pile without
+activating it, then reveal another card. 4. Repeat until a coloured card
+is found.
+
+4.3 Opening action card - The user specified that the game starts by
+colour only. - Therefore, if the first coloured card is a coloured
+action card (Skip, Reverse, +2, or Skip Everyone), its action effect is
+NOT activated at game start. - Only its colour establishes the starting
+colour. - This rule is specific to the opening card. Normal action-card
+effects apply once gameplay has begun.
+
+4.4 First turn - The first player begins using the starting colour. -
+The starting rotation is the normal initial rotation. - Exact
+randomization/selection of who is the first player: TO DECIDE LATER if
+not selected in the game setup design.
+
+======================================================================
+PART 5 — TURN ORDER AND ONE-CARD-PER-TURN RULE
+======================================================================
+
+5.1 Normal turn On a normal turn, the player may: - Play one valid card
+from their hand; OR - Draw one card from the draw pile, subject to the
+drawing rules in Part 6.
+
+5.2 One card per turn - A player may play only ONE card during a single
+turn. - A player cannot play two or more cards together in one turn,
+even if multiple cards are playable. - A Skip Everyone card may cause
+the same player to receive another turn, but that is a separate new
+turn. It is not permission to play a second card in the original turn. -
+The same principle applies when a two-player Skip or Reverse effect
+gives the player another turn.
+
+5.3 Active players - Players who have finished their hands are removed
+from the active turn order. - Rotation, Skip, Reverse, +2 and +4 effects
+apply to the remaining active players. - Skip Everyone skips every other
+active player, not players who have already finished.
+
+======================================================================
+PART 6 — NORMAL DRAWING RULES
+======================================================================
+
+The draw pile is available to players during ordinary turns. A player
+may choose to draw even if they already have a playable card.
+
+There are two different situations.
+
+6.1 Case A — Player has NO playable card 1. The player draws exactly one
+card. 2. If the newly drawn card is playable, the player may choose: -
+Play ONLY that newly drawn card immediately; OR - Keep the drawn card
+and end the turn. 3. If the newly drawn card is not playable, the player
+keeps it and ends the turn. 4. The player cannot draw and then choose to
+play a different card that was already in their hand. 5. If the player
+chooses not to play the newly drawn playable card, the turn ends.
+
+6.2 Case B — Player HAS one or more playable cards but chooses to
+draw 1. The player may choose to draw one card instead of playing a
+card. 2. The drawn card is added to their hand. 3. The player must keep
+the drawn card. 4. The player cannot play any card during that turn,
+including the newly drawn card. 5. The turn ends immediately.
+
+6.3 Important exceptions - Normal drawing rules do not let a player
+escape a Wild +4 penalty. - Normal drawing rules do not replace the
+special choices during an active +2 stacking challenge. - The +2
+challenge has its own optional last-chance draw, defined in Part 10.
+
+======================================================================
+PART 7 — WILD CARD (COLOUR CHOICE, NO PENALTY)
+======================================================================
+
+7.1 Playing Wild 1. A player plays a Wild card. 2. Show the four colour
+choices: Red, Green, Blue and Yellow. 3. The player selects one colour.
+4. The selected colour becomes active. 5. No cards are drawn because of
+this Wild. 6. No player is skipped because of this Wild.
+
+7.2 Next player after Wild - The next active player may play another
+Wild if they have one. - Otherwise, they may play a card matching the
+selected colour. - If they have no playable card, use normal drawing
+Case A. - If they have a playable card but choose to draw, use normal
+drawing Case B.
+
+======================================================================
+PART 8 — WILD DRAW FOUR (+4): AUTOMATIC FOUR-CARD PENALTY
+======================================================================
+
+This game uses the simple automatic +4 behaviour specified by the user.
+It does NOT use a challenge/defence mechanic.
+
+8.1 Effect 1. Player plays Wild +4. 2. That player chooses Red, Green,
+Blue or Yellow. 3. The selected colour becomes active. 4. The next
+active player automatically draws exactly 4 cards. 5. Show a normal
+card-drawing animation for each of the four cards. 6. That affected
+player’s turn is skipped. 7. The following active player takes their
+turn.
+
+8.2 No escape and no stacking The affected player must draw four cards
+even if they: - Have a card matching the selected colour. - Have a +2. -
+Have another Wild +4. - Have another Wild. - Would prefer to draw a
+different card.
+
+There is: - No +4 stacking. - No +2 stacking on +4. - No last-chance
+draw for +4. - No option to avoid the four-card penalty.
+
+8.3 Finishing with +4 - If a player uses their final card to play Wild
++4, they immediately receive their finishing position. - The +4 effect
+still applies to the next active player. - The game continues for
+remaining players.
+
+======================================================================
+PART 9 — NORMAL SKIP CARD
+======================================================================
+
+9.1 Standard effect - A normal coloured Skip card skips the next active
+player in the current rotation. - The player after the skipped player
+becomes the next player.
+
+9.2 Two active players - When only two active players remain, Skip skips
+the other player. - The player who played Skip receives another turn.
+
+9.3 One-card limit - Playing Skip uses the current player’s one card for
+that turn. - Any extra turn caused by the effect is a separate turn.
+
+======================================================================
+PART 10 — DRAW TWO (+2): FLEXIBLE STACKING AND LAST-CHANCE DRAW
+======================================================================
+
+This is one of the game’s main custom rules.
+
+10.1 Start a +2 challenge - When a player plays a +2, the next active
+player faces a two-card penalty. - The next player can stack another +2,
+accept the accumulated penalty, or take the last-chance draw. - Every +2
+adds exactly 2 to the accumulated penalty.
+
+10.2 Colour-independent stacking - Any colour +2 may be stacked on any
+other colour +2. - Colour does not matter during the +2 stack. -
+Example: - Player 1 plays Red +2: penalty = 2. - Player 2 plays Blue +2:
+penalty = 4. - Player 3 plays Green +2: penalty = 6. - Player 4 plays
+Yellow +2: penalty = 8.
+
+10.3 Choice A — Play a +2 already in hand - If the player has a +2 in
+their hand, they may play one +2 of any colour. - Add 2 to the
+accumulated penalty. - Pass the challenge to the next active player. -
+Only one +2 is played during that turn.
+
+10.4 Choice B — Accept the accumulated penalty - The player draws the
+full accumulated penalty. - The player keeps all drawn cards. - The
+player’s turn is skipped. - Play passes to the next active player.
+
+10.5 Choice C — Last-chance draw - The player may choose to draw exactly
+one extra card. - This option is available even if the player already
+has a +2 in their hand. - This is optional; the player can instead play
+a +2 from hand or accept the penalty.
+
+If the drawn card is NOT a +2: 1. Keep the one newly drawn card. 2. Draw
+the full accumulated penalty. 3. Keep all penalty cards. 4. Total cards
+added to hand = accumulated penalty + 1. 5. The player’s turn is
+skipped.
+
+Example: accumulated penalty is 6. The player draws a non-+2 card. They
+keep that card and then draw 6 penalty cards: 7 cards are added to their
+hand.
+
+If the drawn card IS a +2: - The player chooses between PLAY and KEEP.
+
+PLAY: 1. Play the newly drawn +2 immediately. 2. Add 2 to the
+accumulated penalty. 3. Pass the challenge to the next active player. 4.
+The drawn +2 is not added to the player’s hand because it has been
+played.
+
+KEEP: 1. Keep the newly drawn +2 in the player’s hand. 2. Accept the
+accumulated penalty. 3. Draw and keep all accumulated penalty cards. 4.
+End/skip the player’s turn.
+
+Example: accumulated penalty is 6. Player draws a Yellow +2. - PLAY:
+penalty becomes 8 and the next player faces it. - KEEP: player keeps
+Yellow +2 and draws 6 penalty cards.
+
+10.6 A player with a +2 may still take the last-chance draw - Even if
+the player already has one or more +2 cards, they may choose the
+last-chance draw. - If they draw another +2, they decide whether to play
+that drawn card or keep it and accept the penalty. - If they draw a
+non-+2, they keep it and also take the accumulated penalty.
+
+10.7 Finishing during a +2 stack - A player may finish by playing their
+final +2 while a stacking challenge is active. - They immediately
+receive their finishing position. - Their played +2 still adds 2 to the
+accumulated penalty. - The challenge passes to the next active player. -
+The game continues for remaining players.
+
+======================================================================
+PART 11 — REVERSE CARD AND ROTATION
+======================================================================
+
+11.1 Normal Reverse - Reverse changes the current rotation to the
+opposite direction. - Example with four active players: - Before: P1 →
+P2 → P3 → P4. - After P1 plays Reverse: P1 → P4 → P3 → P2. - The new
+rotation remains in effect until another Reverse changes it.
+
+11.2 Two active players - With only two active players, Reverse behaves
+like Skip. - The other player is skipped and the player who played
+Reverse gets another turn.
+
+11.3 Relationship to Skip Everyone - Skip Everyone does not follow or
+reverse the rotation. - It skips all other active players regardless of
+which rotation is currently active.
+
+======================================================================
+PART 12 — CUSTOM SKIP EVERYONE CARD
+======================================================================
+
+12.1 Card quantity and design - 8 cards total. - 2 Red, 2 Green, 2 Blue
+and 2 Yellow. - The card has a circular symbol with ONE arrow. - It must
+look visually distinct from: - Reverse: circular/two-arrow symbol. -
+Skip: normal one-player skip symbol.
+
+12.2 Effect 1. Player plays Skip Everyone. 2. Every other active player
+is skipped. 3. This applies regardless of current rotation. 4. Show a
+visible skip animation for each other active player, one by one, so the
+human understands that each player was skipped. 5. The player who played
+Skip Everyone receives another turn. 6. That next opportunity is a new
+turn, so the player may play one card during it.
+
+12.3 Two active players - The only other active player is skipped. - The
+player who played Skip Everyone gets another turn.
+
+======================================================================
+PART 13 — UNO BUTTON, ONE CARD LEFT, AND PENALTY
+======================================================================
+
+13.1 Human player calls UNO 1. Human player has exactly two cards. 2.
+Human plays one card. 3. Human now has one card. 4. Start a visible UNO
+countdown of approximately 2–3 seconds. 5. Show the UNO button. 6. Human
+must press UNO before the countdown expires. 7. If pressed in time, no
+penalty is applied. 8. If not pressed before the countdown expires,
+automatically add 2 penalty cards to the human’s hand. 9. After
+receiving the penalty cards, the player continues normally.
+
+13.2 CPU UNO - CPU players automatically call UNO when they reach one
+card. - The CPU must not forget to call UNO.
+
+13.3 One card per turn - A player may play only one card in a turn. - No
+playing pairs or multiple cards together. - Effects that give the same
+player another turn create a separate turn.
+
+13.4 Finishing on the last card - A player who plays their final card
+finishes and receives their finishing position. - Final Wild +4 still
+applies its four-card penalty to the next active player. - Final +2
+during a stack still adds to the penalty and passes the challenge
+onward. - The user confirmed that a player finishing with their final +4
+receives their position immediately. - Exact interaction between a
+missed UNO call and a player who has already emptied their hand should
+not be used to reverse the explicitly agreed immediate finishing rule.
+
+======================================================================
+PART 14 — FINISHING ORDER, CONTINUOUS GAME, AND SPECTATOR MODE
+======================================================================
+
+14.1 Finishing positions - First player to empty their hand is 1st
+place. - Second player to empty their hand is 2nd place. - Third player
+is 3rd place. - Fourth player is 4th place, when there are four
+players. - No points are awarded or calculated.
+
+14.2 Finished player leaves active play - Once a player finishes, remove
+them from the active turn rotation. - They do not receive further
+turns. - All future effects should target the next eligible active
+player(s).
+
+14.3 Game continues - The first finisher does not end the game. -
+Remaining players continue until they finish. - The same applies when a
+CPU finishes before the human.
+
+14.4 Human finishes first or before all CPUs Show two choices: - WATCH:
+human becomes a spectator. CPUs continue playing automatically; the
+human can watch the remaining game. - LEAVE: return to main menu.
+
+14.5 All players finished - Automatically show a final results screen. -
+Display all player names, avatars and finishing positions. - Provide: -
+MAIN MENU - PLAY AGAIN
+
+======================================================================
+PART 15 — DRAW PILE RUNS OUT
+======================================================================
+
+When the draw pile becomes empty: 1. Keep the current top card of the
+discard pile in place. 2. Take all other cards from the discard pile. 3.
+Shuffle those cards. 4. Make them the new draw pile. 5. Continue the
+game action that was in progress.
+
+Important implementation requirement: - Do not lose the active colour. -
+Do not lose the current rotation. - Do not lose a pending +2 accumulated
+penalty. - Do not cancel a pending +4 penalty. - Do not lose player
+turn/skip state. - Preserve the top discard card.
+
+Exact behaviour if there are not enough recyclable cards to fulfil a
+large penalty is TO DECIDE LATER.
+
+======================================================================
+PART 16 — CPU OPPONENT BEHAVIOUR
+======================================================================
+
+16.1 Intelligence - CPU opponents should use advanced strategic
+decision-making, not simply choose a random valid card. - CPU players
+must obey the same rules as the human player.
+
+16.2 Strategic considerations CPU decisions should consider: - Its
+remaining hand. - Which colours it holds. - Current active colour. -
+Current top card and possible matches. - Opponents’ remaining card
+counts. - Whether an opponent is close to finishing. - Whether to use
+Skip or Reverse strategically. - When to play Wild and which colour to
+select. - When to play Wild +4. - Whether to stack +2. - Whether to
+accept a +2 penalty or take the last-chance draw. - Whether a drawn +2
+should be played or kept. - Finishing opportunities.
+
+16.3 CPU UNO - CPU automatically calls UNO when it reaches one card.
+
+16.4 CPU thinking time - Each CPU action should have a natural delay
+randomly varying between 0.4 and 1.8 seconds. - Avoid making every CPU
+action take exactly the same duration. - Animations and game-state
+transitions must remain synchronized with CPU decisions.
+
+======================================================================
+PART 17 — CONTEXTUAL GAMEPLAY CONTROLS AND VISUAL FEEDBACK
+======================================================================
+
+17.1 Contextual controls - Put temporary decision buttons in a dedicated
+corner/overlay section. - Do not permanently show every possible action
+button. - Only show controls when the current game situation requires
+them. - Only valid actions should be enabled.
+
+17.2 Dimmed background interaction - When the game requires a player
+decision, subtly darken/dim the rest of the gameplay screen. - Show the
+relevant decision panel clearly. - Disable unrelated gameplay
+interactions while the decision is pending. - When the decision is
+complete, remove the overlay and restore normal interaction.
+
+17.3 Examples - Wild: show Red, Green, Blue and Yellow selection
+buttons. - +2 challenge: show choices to play a +2, accept the penalty,
+or take the last-chance draw. - Last-chance draw reveals +2: show PLAY
++2 and KEEP +2 & ACCEPT PENALTY. - UNO countdown: show the UNO button
+and timer. - Human finishes: show WATCH and LEAVE. - Pause: show
+relevant pause options.
+
+17.4 Visual feedback Provide clear, understandable animations for: -
+Initial dealing. - Playing a card. - Drawing a card. - Drawing multiple
+penalty cards. - +2 stacking. - Wild colour selection. -
+Reverse/rotation change. - Normal Skip. - Skip Everyone, showing each
+player being skipped one by one. - UNO countdown and call. - Player
+finishing and results order. - Transition into spectator mode.
+
+======================================================================
+PART 18 — APPLICATION-LEVEL REQUIREMENTS
+======================================================================
+
+These are application requirements rather than card rules.
+
+18.1 Platform and offline - Android phone app. - Flutter and Dart. -
+Core gameplay works offline. - No backend is required for the initial
+game.
+
+18.2 Exit protection - Before exiting an active game, ask the user for
+confirmation. - Clearly warn that leaving may lose current game progress
+unless save/resume has been implemented. - This is a mandatory app
+behaviour, not a UNO rule.
+
+18.3 Settings - Provide suitable settings for sound effects, background
+music, vibration and animation preferences. - Exact settings screen
+layout is TO DECIDE LATER.
+
+18.4 Architecture quality - Keep the game engine independent of Flutter
+UI. - Separate card/deck logic, turn management, game state, CPU
+decision logic, UI, animations, sound and persistence. - The game engine
+should be testable without opening the UI. - Add automated tests for: -
+All card matching cases. - Normal drawing Case A and Case B. - Wild
+colour selection. - Automatic +4 draw-and-skip. - +2 stacking across
+colours. - +2 accept-penalty choice. - +2 last-chance draw with
+non-+2. - +2 last-chance draw with +2 and PLAY choice. - +2 last-chance
+draw with +2 and KEEP choice. - Finishing by playing +2 during a
+stack. - Skip, Reverse and two-player behaviour. - Skip Everyone
+regardless of rotation. - UNO countdown and two-card penalty. -
+Continuous play and finishing order. - Spectator mode. - Draw-pile
+recycling.
+
+18.5 Card art - Inspect the card reference images located in the project
+folder. - Use them to understand the card shapes, colour palette,
+symbols and overall card appearance. - Recreate the card faces in
+Flutter using appropriate widgets, custom painting, vector shapes,
+gradients and shadows. - Do not simply display the supplied reference
+photos as the actual cards.
+
+======================================================================
+PART 19 — FEATURES AND DETAILS NOT YET DECIDED
+======================================================================
+
+These are deliberately not treated as confirmed rules. Discuss them
+during the next planning/design stage.
+
+-   Final visual direction: classic, modern premium, or hybrid.
+-   Exact screen layouts and navigation.
+-   First-player selection/randomization details.
+-   Whether to offer CPU difficulty choices such as Easy, Medium and
+    Hard.
+-   Whether to offer Quick Play and Custom Game modes.
+-   Player name and avatar customization.
+-   Table backgrounds and card-back designs.
+-   Sound effects and background music assets.
+-   Exact save/resume behaviour and persistence.
+-   Exact handling if a penalty draw requires more cards than can be
+    recycled.
+-   Exact handling if the draw pile and recyclable discard cards are
+    both insufficient.
+-   Any rare interaction not explicitly covered in this rulebook.
+
+Do not silently make up a new gameplay rule for these unresolved cases.
+Identify the issue and make a clear design decision before
+implementation.
+
+======================================================================
+END OF COMPLETE CUSTOM UNO RULEBOOK
+======================================================================
