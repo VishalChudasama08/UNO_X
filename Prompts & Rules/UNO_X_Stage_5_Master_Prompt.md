@@ -64,6 +64,43 @@ the requested APK.
 
 ------------------------------------------------------------------------
 
+# MANDATORY ANDROID TEST DEVICE CONSTRAINT
+
+The developer has a Windows laptop and tests Android apps using a real
+Android phone connected by USB cable with ADB. There is **no Android
+emulator installed**, and the developer explicitly does not want an
+emulator installed or used.
+
+This is a strict project constraint: do not install, download, configure,
+launch, recommend as a required step, or use Android Studio Emulator,
+AVD, Genymotion or any other Android emulator. All manual installation,
+launch and release smoke testing must target the real USB-connected
+Android phone. PC-based build, analyzer and automated tests are still
+allowed. If the phone cannot be used, mark physical verification as
+blocked/pending rather than substituting an emulator.
+
+Use `adb devices` to confirm the phone is connected and authorized before
+using commands such as `adb install -r` or `flutter run -d <device-id>`.
+Never claim phone verification unless the exact release APK was installed
+and tested on that physical phone.
+
+## Release Device Connection Checkpoint — Wait and Resume
+
+The developer may not have the phone connected when Stage 5 begins.
+
+- Complete release preparation, code verification, signing configuration and APK/AAB builds without requiring a connected phone.
+- When release installation and physical verification are ready, check `adb devices` and `flutter devices`.
+- If no authorized physical phone is detected, pause only the installation and device-verification tasks.
+- Ask the developer to connect the phone using USB, enable USB debugging and authorize the laptop.
+- Wait for the developer's response. Do not continuously poll for the device.
+- After confirmation, detect the device again and install the exact signed release APK.
+- Continue installation, launch, offline operation and release smoke testing.
+- Do not rebuild unnecessarily if the verified APK is already available.
+- If the phone remains unavailable, preserve the APK and report physical verification as pending.
+- Never install or use an emulator as a fallback.
+
+------------------------------------------------------------------------
+
 # 1. WORKSPACE DISCOVERY AND RELEASE READINESS AUDIT --- FIRST
 
 Before changing files or build configuration:
@@ -483,19 +520,36 @@ APK.
 
 ## 8.1 Installation
 
-Where an Android device or emulator is available:
+The developer's required release-verification target is a **real Android
+phone connected to the Windows laptop by USB**. No Android emulator is
+available or permitted, and you must not install, download, configure,
+launch or use any emulator.
 
-1.  Identify the connected target.
-2.  Confirm its Android version and ABI where possible.
-3.  Install the release APK.
-4.  Verify installation succeeds.
-5.  Launch UNO X.
-6.  Confirm launcher name and icon.
-7.  Confirm no immediate crash.
-8.  Record device/emulator and test outcome.
+First detect and authorize the physical phone:
 
-Use the appropriate Android tooling available in the environment. Do not
-assume ADB is connected.
+```powershell
+adb devices
+flutter devices
+```
+
+If it is not detected, report and troubleshoot the USB data connection,
+USB debugging, phone authorization prompt and relevant Windows ADB driver
+status. Do not substitute an emulator.
+
+After building the signed release APK, install that exact APK on the
+connected phone:
+
+```powershell
+adb install -r "<path-to-release-apk>"
+```
+
+Use the actual generated APK path. Then launch UNO X on the phone and
+verify installation, first launch, app name/icon, landscape orientation,
+representative gameplay, CPU behaviour, special card interactions,
+settings and offline operation. Record the physical phone model, Android
+version, APK filename/size and actual test outcome. Use ADB logcat to
+inspect crashes or runtime errors where useful. Do not assume ADB is
+connected; verify it first.
 
 ## 8.2 Fresh installation
 
@@ -542,20 +596,22 @@ At minimum, test:
 13. Settings persistence.
 14. App close and relaunch.
 
-Record every test as passed, failed, blocked or not run.
+Record every test performed on the physical phone as passed, failed, blocked or not run. Do not use an emulator.
 
 Do not claim a complete manual match was tested if only a short smoke
 test was performed.
 
 ## 8.5 Device limitations
 
-If no physical Android device is available:
+If the required physical Android phone is unavailable, disconnected or
+cannot be authorized:
 
--   Test on an emulator if available.
--   Record the emulator model, Android version and ABI.
--   State explicitly that physical-device verification was not
-    performed.
--   Provide the user with concise manual installation/testing steps.
+-   Do not install or use an emulator as a fallback.
+-   Mark physical-device installation and verification as BLOCKED/PENDING.
+-   Record the exact blocker and the checks attempted.
+-   Provide concise instructions for the user to connect the phone and
+    complete the pending verification.
+-   Do not describe the release as fully device-verified.
 
 ------------------------------------------------------------------------
 
@@ -1028,7 +1084,7 @@ containing:
 3.  APK size.
 4.  SHA-256 hash.
 5.  Signature verification result.
-6.  Installation test result and device/emulator used.
+6.  Installation test result and physical Android phone used (or blocked/pending status).
 7.  AAB link only if generated.
 8.  Any important limitations.
 9.  Link to release notes or guide if available.

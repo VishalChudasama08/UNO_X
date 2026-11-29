@@ -61,6 +61,12 @@ implemented, then systematically verify and harden it.
 matches, difficult rule combinations, interruptions, repeated games and
 realistic Android device conditions.**
 
+**Mandatory test-environment constraint:** Manual Android testing must be
+performed on the developer's real Android phone connected to the Windows
+laptop by USB using ADB/Flutter. No Android emulator may be installed,
+configured or used, by Antigravity or by the developer. PC-based automated
+tests remain appropriate; they do not replace physical-phone QA.
+
 ------------------------------------------------------------------------
 
 # 1. WORKSPACE DISCOVERY AND PRE-QA AUDIT --- FIRST TASK
@@ -750,7 +756,11 @@ practical.
 
 # 11. ANDROID LIFECYCLE AND DEVICE COMPATIBILITY
 
-Test on available Android emulator and/or physical devices.
+The developer has no Android emulator and explicitly does not want one
+installed or used. The **USB-connected physical Android phone is the
+only permitted Android runtime target for manual device QA**. Do not
+install, download, configure, launch or require any emulator. Use Flutter
+and ADB to install, launch, inspect and test the app on the phone.
 
 Review:
 
@@ -768,8 +778,9 @@ Review:
 -   Settings persistence.
 -   App process restart.
 
-Do not assume emulator success proves physical-device success. Record
-which device classes were actually tested.
+Do not introduce emulator-based testing. Record the actual physical phone
+model and Android version. Automated unit/widget tests may run on the PC,
+but all manual Android runtime checks must use the connected phone.
 
 ## 11.1 Orientation
 
@@ -1076,22 +1087,51 @@ Create a manual test matrix for:
 -   Small Android landscape phone.
 -   Standard Android landscape phone.
 -   Large-screen phone or tablet if available.
--   Emulator with landscape-left.
--   Emulator with landscape-right.
--   Physical Android device if available.
+-   The developer's USB-connected physical Android phone, tested in
+    landscape-left and landscape-right.
 
-For each environment record:
+Do not install or use an emulator for this project. The developer has
+explicitly chosen physical-phone-only manual Android testing.
 
--   Device/emulator model.
+Before manual testing, check the connected device using:
+
+```powershell
+adb devices
+flutter devices
+flutter doctor -v
+```
+
+### Physical Device Connection Checkpoint — Wait and Resume
+
+The phone may not be connected when Stage 4 begins.
+
+- Complete all PC-based automated QA, code inspection, bug fixing and documentation first.
+- Before manual phone testing, check ADB and Flutter device detection.
+- If no authorized physical phone is detected, pause manual device QA and ask the developer to connect and authorize the phone.
+- Wait for the developer's response instead of continuously checking for the device.
+- Once the developer confirms connection, check `adb devices` and `flutter devices` again.
+- Resume the pending manual QA scenarios without repeating already completed tests.
+- Keep unavailable device tests marked as pending until they are actually performed.
+- Never install or use an Android emulator as an alternative.
+
+If the phone is not detected, investigate USB data connection, USB
+debugging, device authorization and relevant Windows ADB driver status.
+Do not switch to an emulator. Run the app on the detected device, for
+example `flutter run -d <physical-device-id>`, using its actual ID.
+
+For the physical phone record:
+
+-   Phone manufacturer/model.
 -   Android version.
 -   Resolution/density if known.
 -   App build/version.
--   Scenarios executed.
--   Result.
--   Defects.
--   Evidence location.
+-   Scenarios executed in each landscape direction.
+-   Result: passed, failed, blocked or not run.
+-   Defects, logs and evidence location.
 
-Do not claim device testing if only unit tests were run.
+Do not claim physical-device testing if only unit/widget tests were run.
+If the phone is unavailable or cannot be authorized, mark the relevant
+manual QA as blocked/pending; do not substitute an emulator.
 
 Manual test priority:
 
@@ -1389,7 +1429,7 @@ At the end of Stage 4, document:
 12. Permissions and manifest review.
 13. Dependency advisories.
 14. Test results and known issues.
-15. Device/emulator verification performed.
+15. Physical Android phone verification performed (or explicitly marked pending).
 16. Remaining release blockers.
 17. Exact Stage 5 next steps.
 
@@ -1414,7 +1454,7 @@ requirements as applicable.
 -   Do not weaken tests to make them pass.
 -   Do not hide exceptions.
 -   Do not invent measurements or test results.
--   Do not claim physical-device testing if not performed.
+-   Do not claim physical-phone testing if it was not actually performed.
 -   Do not commit signing secrets.
 -   Run the full practical regression suite.
 -   Document every known blocker.

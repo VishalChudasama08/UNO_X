@@ -1382,6 +1382,107 @@ system.
 
 ------------------------------------------------------------------------
 
+# 24. PHYSICAL ANDROID PHONE DEVELOPMENT & UI VERIFICATION (MANDATORY)
+
+The developer's available Android test environment is a **real Android
+phone connected to a Windows laptop through a USB cable**. The developer
+does not have an Android emulator and explicitly does not want one
+installed or used.
+
+**Use the connected physical Android phone as the only Android runtime
+target for manual app testing. Do not install, download, configure,
+launch or require Android Studio Emulator, an AVD, Genymotion or any
+other emulator.** Do not make emulator availability a prerequisite.
+
+## 24.1 Detect and prepare the physical phone
+
+Use the existing Android SDK/ADB and Flutter installation. Do not assume
+the device is connected or authorized. In the Windows PowerShell terminal:
+
+```powershell
+adb devices
+flutter devices
+flutter doctor -v
+```
+
+### Device Connection Checkpoint — Wait and Resume
+
+The developer may start this stage without the phone connected.
+
+- Continue all implementation and automated testing that does not require a physical phone.
+- When physical-device testing is needed, check `adb devices` and `flutter devices`.
+- If no authorized physical phone is detected, pause only the device-dependent tasks and ask the developer to connect the phone using USB, enable USB debugging and authorize the laptop.
+- Wait for the developer's response. Do not repeatedly poll or wait indefinitely.
+- After the developer confirms connection, run the detection commands again.
+- If the phone is detected and authorized, resume the pending physical-device testing from where it stopped.
+- Do not repeat completed implementation or tests unnecessarily.
+- If the phone remains unavailable, record physical-device testing as pending.
+- Never install or use an emulator as a fallback.
+
+If the phone is not listed, report the actual issue and provide only the
+necessary checks: USB cable/data connection, Android Developer Options,
+USB debugging, the phone's RSA authorization prompt, and Windows USB/ADB
+driver status where relevant. Do not silently switch to an emulator.
+
+Identify and record the actual device ID, phone model and Android version
+using available ADB commands. Use the detected device ID explicitly.
+
+## 24.2 Run the app on the phone
+
+Run the Flutter application on the connected physical phone, for example:
+
+```powershell
+flutter run -d <physical-device-id>
+```
+
+Use the actual detected device ID; do not copy the placeholder literally.
+Use ADB for installation, launching, screenshots and logs when useful.
+If `scrcpy` is already available, it may be used for screen mirroring
+and visual inspection. Do not make scrcpy mandatory and do not install
+an emulator as a substitute.
+
+## 24.3 Required hands-on phone checks
+
+Manually verify the running application on the physical phone:
+
+- First launch, welcome screen and main-menu navigation.
+- How to Play, game setup, CPU setup and settings.
+- Gameplay layout and readability in landscape.
+- Landscape-left and landscape-right, including rotation behaviour.
+- Human hand layout, card selection, tap-to-play, horizontal swipe and
+  upward swipe on the selected card.
+- Draw pile, discard pile and draw-card animation.
+- Wild colour selection, +2 stack and Last Chance Draw interactions.
+- +4, Skip, Reverse and Skip Everyone feedback.
+- CPU turn transitions and thinking delays.
+- UNO call window, pause/resume, restart and exit confirmation.
+- WATCH/LEAVE, spectator speed and results.
+- Settings persistence, app background/foreground and relaunch.
+- Screen cutouts/safe areas, system bars, touch accuracy and visual
+  overflow on the actual display.
+
+Test the actual app, not only screenshots or widget tests. Capture useful
+phone screenshots and ADB logs for defects where possible.
+
+## 24.4 Stage 3 evidence and honest reporting
+
+Record in `docs/phase_reports/STAGE_03_REPORT.md`:
+
+- Physical phone model and Android version.
+- Device ID only if useful; do not expose unrelated personal device data.
+- Flutter/ADB detection result.
+- Exact run/build command used.
+- Screens and interactions manually tested.
+- Passed, failed, blocked and not-tested cases.
+- Defects and evidence/log locations.
+
+Automated tests and physical-device tests must be reported separately.
+Never claim a feature was verified on the phone unless it was actually
+run and observed there. If the phone is unavailable, report physical
+device testing as blocked/pending; do not use an emulator instead.
+
+------------------------------------------------------------------------
+
 # 25. STAGE 3 ACCEPTANCE CRITERIA
 
 Stage 3 is complete only when the following are verified.
