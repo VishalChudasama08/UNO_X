@@ -22,40 +22,22 @@ class PlayerSetup {
 class GameConfig {
   GameConfig({required List<PlayerSetup> players})
     : players = List<PlayerSetup>.unmodifiable(players) {
-    if (this.players.length < minPlayers || this.players.length > maxPlayers) {
+    final counts = _validateCommon(this.players);
+    if (counts.humanCount != 1) {
       throw ArgumentError(
-        'UNO X requires $minPlayers to $maxPlayers players, '
-        'received ${this.players.length}.',
+        'UNO X requires exactly 1 human player, received ${counts.humanCount}.',
       );
     }
-
-    final ids = <String>{};
-    var humanCount = 0;
-    var cpuCount = 0;
-
-    for (final player in this.players) {
-      if (!ids.add(player.id)) {
-        throw ArgumentError(
-          'Duplicate player id "${player.id}" in GameConfig.',
-        );
-      }
-      if (player.kind == PlayerKind.human) {
-        humanCount++;
-      } else {
-        cpuCount++;
-      }
-    }
-
-    if (humanCount != 1) {
+    if (counts.cpuCount < 1 || counts.cpuCount > 3) {
       throw ArgumentError(
-        'UNO X requires exactly 1 human player, received $humanCount.',
+        'UNO X requires 1 to 3 CPU players, received ${counts.cpuCount}.',
       );
     }
-    if (cpuCount < 1 || cpuCount > 3) {
-      throw ArgumentError(
-        'UNO X requires 1 to 3 CPU players, received $cpuCount.',
-      );
-    }
+  }
+
+  GameConfig._internal({required List<PlayerSetup> players})
+    : players = List<PlayerSetup>.unmodifiable(players) {
+    _validateCommon(this.players);
   }
 
   /// Convenience factory for a standard match with 1 human and [cpuCount] CPUs.
@@ -84,6 +66,63 @@ class GameConfig {
         ),
     ];
     return GameConfig(players: setups);
+  }
+
+  /// Simulation-only factory creating 2–4 all-CPU seats so automated
+  /// CPU-vs-CPU test harnesses exercise genuine CPU automatic UNO behaviour
+  /// across every seat without altering user-facing [GameConfig] validation.
+  factory GameConfig.allCpuSimulation({
+    required int cpuCount,
+    List<String>? cpuNames,
+  }) {
+    if (cpuCount < minPlayers || cpuCount > maxPlayers) {
+      throw ArgumentError.value(
+        cpuCount,
+        'cpuCount',
+        'Simulation CPU count must be between $minPlayers and $maxPlayers.',
+      );
+    }
+    final setups = <PlayerSetup>[
+      for (var i = 0; i < cpuCount; i++)
+        PlayerSetup(
+          id: 'cpu_${i + 1}',
+          name: (cpuNames != null && i < cpuNames.length)
+              ? cpuNames[i]
+              : 'CPU ${i + 1}',
+          kind: PlayerKind.cpu,
+        ),
+    ];
+    return GameConfig._internal(players: setups);
+  }
+
+  static ({int humanCount, int cpuCount}) _validateCommon(
+    List<PlayerSetup> players,
+  ) {
+    if (players.length < minPlayers || players.length > maxPlayers) {
+      throw ArgumentError(
+        'UNO X requires $minPlayers to $maxPlayers players, '
+        'received ${players.length}.',
+      );
+    }
+
+    final ids = <String>{};
+    var humanCount = 0;
+    var cpuCount = 0;
+
+    for (final player in players) {
+      if (!ids.add(player.id)) {
+        throw ArgumentError(
+          'Duplicate player id "${player.id}" in GameConfig.',
+        );
+      }
+      if (player.kind == PlayerKind.human) {
+        humanCount++;
+      } else {
+        cpuCount++;
+      }
+    }
+
+    return (humanCount: humanCount, cpuCount: cpuCount);
   }
 
   static const int minPlayers = 2;

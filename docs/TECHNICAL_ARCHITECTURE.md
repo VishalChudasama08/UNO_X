@@ -1,16 +1,18 @@
-# UNO X — Technical Architecture (Stage 1)
+# UNO X — Technical Architecture (Stages 1 & 2)
 
 ## 1. Repository & Project Layout
 - **Workspace Root:** `D:\Happy_Coding\My_Code_In_Github\UNO_X`
 - **Flutter Project Root:** `D:\Happy_Coding\My_Code_In_Github\UNO_X\uno_x`
 - **Documentation Root:** `D:\Happy_Coding\My_Code_In_Github\UNO_X\docs`
 - **Pure-Dart Game Engine:** `uno_x/lib/engine/` (barrel export: `package:uno_x/engine/uno_x_engine.dart`)
+- **Pure-Dart CPU AI Layer:** `uno_x/lib/cpu/` (barrel export: `package:uno_x/cpu/uno_x_cpu.dart`)
 
 ## 2. Architectural Boundary Principle
-The Stage 1 game engine is **100% independent of Flutter UI**:
-- Zero `package:flutter/...` imports anywhere under `uno_x/lib/engine/`.
-- No widgets, `BuildContext`, `AnimationController`, audio services, or navigation routes exist in the domain/engine layer.
+Both Stage 1 (`lib/engine/`) and Stage 2 (`lib/cpu/`) are **100% independent of Flutter UI**:
+- Zero `package:flutter/...` imports anywhere under `uno_x/lib/engine/` or `uno_x/lib/cpu/`.
+- No widgets, `BuildContext`, `AnimationController`, audio services, or navigation routes exist in either layer.
 - Stage 2 (CPU AI) and Stage 3 (Flutter UI) interact with `UnoGameEngine` strictly via typed `GameAction` commands, `legalActionsForPlayer(...)` / `legalActionsForCurrentPlayer()`, safe `PlayerPerspectiveSnapshot` views, and typed `GameEvent`s.
+- Stage 3 interacts with CPU opponents via `CpuMatchController` (`decideNextCpuStep()`, `applyCpuDecision(...)`, `stepCpuOnce()`, `ThinkingDelayRequest.scaledBy(...)`).
 
 ## 3. Dependencies
 Stage 1 introduces **zero** new external packages to `uno_x/pubspec.yaml`:
@@ -103,4 +105,7 @@ uno_x/lib/engine/
 ## 8. Test & Invariant Approach
 - `GameInvariants.check(GameState)` verifies 116-card physical conservation, unique IDs, non-empty discard pile, finished-player constraints, phase-specific pending state consistency, and penalty invariants.
 - Deterministic unit tests use `SeededRandomSource`, `FakeGameClock`, and `GameState` fixtures built from real 116-card `DeckBuilder` pools.
-- Multi-game simulation tests run complete matches with randomized legal actions and verify `GameInvariants.check` after every transition.
+- Multi-game simulation tests run complete matches with randomized legal actions and CPU-vs-CPU strategies (`GameConfig.allCpuSimulation`, added as a minimal opt-in Stage 2 compatibility factory without altering user-facing `GameConfig` validation) and verify `GameInvariants.check` after every transition.
+
+## 9. Stage 2 CPU Layer Summary
+See `docs/CPU_AI_SPECIFICATION.md` for full details on `lib/cpu/` (`CpuDifficulty`, `CpuStrategyProfile`, `CpuDecisionContext`, `CpuStrategyEngine`, `CpuDifficultyAssigner`, `CpuThinkingPolicy`, `CpuMatchController`).

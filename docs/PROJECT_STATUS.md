@@ -4,85 +4,72 @@
 - **Workspace / Git Root:** `D:\Happy_Coding\My_Code_In_Github\UNO_X`
 - **Flutter Project Root:** `D:\Happy_Coding\My_Code_In_Github\UNO_X\uno_x`
 - **Documentation Root:** `D:\Happy_Coding\My_Code_In_Github\UNO_X\docs`
-- **Stage 1 Completion Report:** `D:\Happy_Coding\My_Code_In_Github\UNO_X\docs\phase_reports\STAGE_01_REPORT.md`
+- **Stage 1 Report:** `D:\Happy_Coding\My_Code_In_Github\UNO_X\docs\phase_reports\STAGE_01_REPORT.md`
+- **Stage 2 Report:** `D:\Happy_Coding\My_Code_In_Github\UNO_X\docs\phase_reports\STAGE_02_REPORT.md`
+- **CPU AI Spec:** `D:\Happy_Coding\My_Code_In_Github\UNO_X\docs\CPU_AI_SPECIFICATION.md`
 - **Prompts & Rulebook:** `D:\Happy_Coding\My_Code_In_Github\UNO_X\Prompts & Rules\`
 
 ## 2. Current Stage & Status
-- **Current Stage:** Stage 1 — Foundation, Domain Architecture & Complete Game Engine
-- **Status:** **COMPLETE & VERIFIED**
-- **Next Stage:** Stage 2 — CPU Intelligence & Strategic AI (not started)
+- **Stage 1 (Game Engine):** **COMPLETE & VERIFIED**
+- **Stage 2 (CPU Intelligence & Strategic AI):** **COMPLETE & VERIFIED**
+- **Next Stage:** **Stage 3 — Complete UI/UX, Gameplay Table & Animations** (not started)
 
 ## 3. Environment & Tooling Versions
 - **Flutter:** `3.47.7` (channel `stable`, revision `abaf9c5237`)
 - **Dart:** `3.13.5` (stable, `windows_x64`)
 - **Android Toolchain:** Android SDK `36.1.0`, Platform `android-36.1`, build-tools `36.1.0`, OpenJDK `21.0.10`, all Android licenses accepted (via `flutter doctor -v`)
-- **Note:** `flutter doctor -v` reported Visual Studio (Windows C++ desktop toolchain) not installed, which does not affect Android or pure-Dart/Flutter test execution.
 
 ## 4. Dependencies & Versions (`uno_x/pubspec.yaml`)
 - `environment.sdk`: `^3.13.5`
-- `dependencies`:
-  - `flutter`: SDK
-  - `cupertino_icons`: `^1.0.8` (existing template default; not imported by `lib/engine/`)
-- `dev_dependencies`:
-  - `flutter_test`: SDK
-  - `flutter_lints`: `^6.0.0`
-- **Engine External Dependencies:** None. `lib/engine/` uses pure Dart only.
+- `dependencies`: `flutter` SDK, `cupertino_icons: ^1.0.8` (template default; unused by `lib/engine/` and `lib/cpu/`)
+- `dev_dependencies`: `flutter_test` SDK, `flutter_lints: ^6.0.0`
+- **Engine & CPU External Dependencies:** None. Both `lib/engine/` and `lib/cpu/` are 100% pure Dart with zero `package:flutter` imports and zero network dependencies.
 
-## 5. Implemented Features (Stage 1)
-- Pure-Dart, Flutter-UI-independent game engine under `uno_x/lib/engine/` (barrel export: `package:uno_x/engine/uno_x_engine.dart`).
-- Exact 116-card deck (`DeckBuilder.buildStandardDeck()` + `DeckBuilder.validateDeck()`):
-  - 76 number cards (`0` ×1, `1–9` ×2 per colour)
-  - 24 normal coloured action cards (`Skip`, `Reverse`, `+2` ×2 per colour)
-  - 8 custom `Skip Everyone` cards (×2 per colour)
-  - 4 ordinary `Wild` + 4 `Wild Draw Four (+4)` cards
-  - 27 coloured cards per colour (108 total) + 8 colourless Wild cards = 116 unique `UnoCard` instances.
-- Initial setup & 7-card deal for 2–4 players (`GameConfig`: 1 human + 1–3 CPUs), skipping opening colourless Wild/+4 and non-activating opening coloured action cards.
-- Normal card matching (`CardMatcher`) and one-card-per-turn enforcement.
-- Both Normal Draw rules: Case A (no playable card → draw 1, play only newly drawn card or keep) and Case B (playable card held → draw 1, keep, immediate turn end).
-- Ordinary `Wild` (4-colour choice, no skip, no penalty) and strict `Wild Draw Four (+4)` (colour choice, mandatory +4 draw and skip, no stacking/challenge/escape, immediate finish on final `+4` while still applying penalty).
-- Flexible `+2` stacking across all colours (`PlayHeldPlusTwoAction`, `AcceptPlusTwoPenaltyAction`, `LastChanceDrawAction`, `PlayLastChancePlusTwoAction`, `KeepLastChancePlusTwoAndAcceptAction`, plus finishing during a `+2` stack).
-- `Skip`, `Reverse` (including 2-player Skip-equivalent behaviour), and custom `Skip Everyone` (direction-independent skip of all other active players + separate new turn).
-- Clock-driven internal UNO declaration window (`UnoDeclarationWindow`, default `2500 ms` via `GameClock`, `DeclareUnoAction`, `checkUnoTimeout()`, CPU automatic UNO declaration, immediate finish on final card).
-- Continuous ranking (`finishedOrder`), finished-player exclusion (`TurnManager`), `SpectatorEligible` detection when human finishes with >= 2 active CPUs remaining, and automatic last-rank assignment when only 1 active player remains.
-- Automatic discard-pile recycling (`DrawPileManager`) preserving `topDiscard`, `activeColour`, `direction`, pending `+2`/`+4`, and turn state.
-- Typed domain actions (`GameAction`), structured results (`ActionResult`), 25 typed domain events (`GameEvent`), safe perspective snapshots (`PlayerPerspectiveSnapshot`), and invariant verifier (`GameInvariants.check`).
+## 5. Implemented Features & Engine Compatibility Additions
+### Stage 1 (Preserved & Tested)
+- Pure-Dart `UnoGameEngine` (`uno_x/lib/engine/uno_x_engine.dart`) owning all rules: 116-card deck, 7-card deal, opening Wild/action skipping, normal matching, Case A & B drawing, Wild, strict Wild +4, cross-colour `+2` stacking & Last-Chance Draw (`PLAY`/`KEEP`), `Skip`, `Reverse` (with 2p behaviour), `Skip Everyone`, clock-driven UNO window (`2500 ms`) & 2-card penalty, continuous ranking, `SpectatorEligible`, and discard-pile recycling.
+- **Stage 2 Minimal Engine Compatibility Addition:** Added `GameConfig.allCpuSimulation({required int cpuCount, List<String>? cpuNames})` to `uno_x/lib/engine/models/game_config.dart` so automated CPU-vs-CPU simulations can populate 2–4 `PlayerKind.cpu` seats without altering user-facing `GameConfig(...)` or `GameConfig.standard(...)` validation.
 
-## 6. Architecture & Important File Paths
-- `uno_x/lib/engine/uno_x_engine.dart` — Public barrel export.
-- `uno_x/lib/engine/game_engine.dart` — `UnoGameEngine` state machine & public API.
-- `uno_x/lib/engine/models/` — `card_colour.dart`, `card_type.dart`, `uno_card.dart`, `player.dart`, `turn_direction.dart`, `game_config.dart`, `game_phase.dart`, `game_state.dart`.
-- `uno_x/lib/engine/abstractions/` — `random_source.dart`, `game_clock.dart`, `first_player_policy.dart`, `insufficient_cards_policy.dart`.
-- `uno_x/lib/engine/deck/deck_builder.dart` — 116-card deck builder & validator.
-- `uno_x/lib/engine/rules/` — `card_matcher.dart`, `turn_manager.dart`, `draw_pile_manager.dart`, `game_invariants.dart`.
-- `uno_x/lib/engine/actions/` — `game_action.dart`, `action_result.dart`.
-- `uno_x/lib/engine/events/game_event.dart` — Sealed `GameEvent` hierarchy.
-- `uno_x/test/engine/` — 11 test files + `test_helpers.dart`.
-- `uno_x/lib/main.dart` & `uno_x/test/widget_test.dart` — Unmodified Flutter template entry point & smoke test (kept intact for Stage 3).
+### Stage 2 (New)
+- **CPU Strategy & Fair Information (`uno_x/lib/cpu/`):**
+  - Restricted `CpuDecisionContext` built strictly from `PlayerPerspectiveSnapshot`, engine legal actions, and sanitized `PublicPlayRecord`s (never accesses hidden opponent hands or draw-pile order).
+  - Three parameterized `CpuStrategyProfile` tiers (`easy`, `medium`, `hard`) evaluated across `ThreatEvaluator`, `ColourEvaluator`, `CardEvaluator`, `PlusTwoEvaluator`, and `CpuStrategyEngine`.
+  - Complete decision coverage across all `GamePhase`s including Wild/+4 colour choice, Case A/B draw choices, `+2` stacking / accept / Last-Chance (`PLAY` vs `KEEP`), `Skip`, `Reverse`, `Skip Everyone`, and automatic CPU UNO.
+- **Difficulty Assignment (`CpuDifficultyAssigner`):**
+  - `ManualCpuAssignment`, `BalancedRandomCpuAssignment`, and `CustomDistributionCpuAssignment` with strict `CpuProbabilityDistribution` validation (`0–100`, finite, sum `100.0 ± 1e-4`, no silent normalization).
+- **Thinking-Delay & Diagnostics:**
+  - `CpuThinkingPolicy` returns `ThinkingDelayRequest` (`400–1800 ms`, `scaledBy(speedMultiplier)` for Stage 3 spectator `1×–4×`), with zero `Future.delayed` in core strategy.
+  - Optional `CpuDecisionTrace` when `includeDiagnostics: true` (never logs hidden hands/deck).
+- **Stage 3 Integration Contract (`CpuMatchController`):**
+  - `CpuMatchController.startMatch(...)`, `isCpuTurnPending`, `isHumanTurnPending`, `humanSnapshot()`, `decideNextCpuStep()`, `applyCpuDecision(...)`, `stepCpuOnce()`.
 
-## 7. Commands Actually Run & Verified Results
-Run in `D:\Happy_Coding\My_Code_In_Github\UNO_X\uno_x`:
-1. `dart format .` → `Formatted 36 files (0 changed) in 0.18 seconds.`
-2. `flutter analyze` → `No issues found! (ran in 3.6s)`
-3. `flutter test` → `00:08 +45: All tests passed!` (44 engine tests across 11 files, including a 60-game deterministic simulation test, plus 1 existing `widget_test.dart` smoke test; 0 skipped, 0 failed).
+## 6. Verification Results
+- **Stage 1 Baseline (pre-Stage 2):** `flutter analyze` (`No issues found!`), `flutter test` (`45` passed, `0` failed).
+- **Stage 2 Final (in `D:\Happy_Coding\My_Code_In_Github\UNO_X\uno_x`):**
+  - `dart format .` → `Formatted 58 files (0 changed) in 0.26 seconds.`
+  - `flutter analyze` → `No issues found! (ran in 2.9s)`
+  - `flutter test -r expanded` → `00:13 +63: All tests passed!` (`63` passed: `17` new CPU/simulation tests across 6 files + `45` engine tests including `1` new `allCpuSimulation` test + `1` existing `widget_test.dart`; `0` failed, `0` skipped).
+  - **Simulations (`test/cpu/simulation_and_tuning_test.dart`):**
+    - Easy-only (30): `30/30` completed (`avgTurns=133.4`), `0` stalled, `0` invalid
+    - Medium-only (30): `30/30` completed (`avgTurns=80.9`), `0` stalled, `0` invalid
+    - Hard-only (30): `30/30` completed (`avgTurns=74.4`), `0` stalled, `0` invalid
+    - Mixed 3p/4p (60): `60/60` completed (`avgTurns=100.8`), wins `{cpu_1(Hard): 22, cpu_2(Med): 19, cpu_4(Med, 30 games): 10, cpu_3(Easy): 9}`
+    - Matched-deal 2p Head-to-Head (100 deals each): `Hard vs Easy = 67/100`, `Medium vs Easy = 72/100`, `Hard vs Medium = 42/100`.
 
-## 8. Known Bugs & Limitations
-- **Pre-existing git working-tree note (not created by Stage 1):** Before Stage 1 edits began, `git status` showed the original root rulebook/prompt `.txt`/`.md` files had been moved into `Prompts & Rules/` by the user without being staged. Stage 1 left git history untouched.
-- **No known critical engine bugs.**
-- **Scope exclusions (by design for Stage 1):** No CPU intelligence, no gameplay UI, no animations, no audio, no save/resume persistence, no Android release signing.
+## 7. Known Bugs, Limitations & Unresolved Decisions
+1. **Unresolved Rule — First-Player Selection Policy:** Isolated behind `FirstPlayerPolicy` (`ProvisionalFirstPlayerPolicy` default). Must be finalized by user.
+2. **Unresolved Rule — Insufficient Recyclable Cards for Penalty/Draw:** Isolated behind `InsufficientCardsPolicy` (`UnresolvedInsufficientCardsPolicy`). Must be finalized by user.
+3. **1v1 Hard vs Medium Parity:** In strict fair-information 2-player matches, Hard (`42/100`) and Medium (`58/100`) remain close due to UNO deal variance and Medium's slight unpredictability, while Hard leads 3–4p mixed play (`22` vs `19` vs `9`) and beats Easy `67/100`.
+4. **Pre-existing Git Working Tree:** Original files moved into `Prompts & Rules/` prior to Stage 1 remain unstaged.
 
-## 9. Unresolved User Decisions (Do Not Silently Finalize)
-1. **First-player selection policy:** Currently isolated behind `FirstPlayerPolicy` using `ProvisionalFirstPlayerPolicy` (seat 0) as a temporary development default. Must be confirmed by user before release.
-2. **Insufficient cards for a penalty/draw:** Currently isolated behind `InsufficientCardsPolicy` using `UnresolvedInsufficientCardsPolicy`, which aborts atomically, preserves full game state & 116-card invariant, emits `InsufficientPenaltyCards`, and returns `ActionStatus.unresolvedInsufficientCards`. Must be confirmed by user before release.
-3. **Future-stage UI/App decisions (Rulebook Part 19):** Difficulty presets, Quick Play vs. Custom Game, names/avatars, table/card-back themes, audio assets, settings layout, save/resume behaviour.
+## 8. Exact Next Tasks (Stage 3)
+1. Enforce landscape-left / landscape-right orientation and configure app theme/assets.
+2. Build main menu, setup screen (2–4 players, manual/balanced/custom CPU difficulty config without showing difficulties during gameplay), and settings screen.
+3. Build custom-drawn Flutter widgets/`CustomPainter` card faces for all 116 UNO X cards (including circular single-arrow `Skip Everyone`) and dark premium table layout.
+4. Integrate `CpuMatchController` + `UnoGameEngine` (`humanSnapshot()`, `legalActionsForPlayer('human')`, `submitAction(...)`, `checkUnoTimeout()`), dimmed contextual overlays (Wild colour, `+2` challenge, Last-Chance `PLAY`/`KEEP`, Case A draw play/keep, `WATCH`/`LEAVE`, exit confirmation), hidden-timer UNO trigger, and `GameEvent`-driven animations + spectator `1×–4×` speed scaling.
 
-## 10. Exact Next Tasks (Stage 2)
-1. Implement strategic CPU decision profiles and difficulty configuration in a dedicated Stage 2 module (e.g., `uno_x/lib/cpu/`), consuming `UnoGameEngine.snapshotForPlayer(cpuId)`, `UnoGameEngine.legalActionsForPlayer(cpuId)`, and `UnoGameEngine.submitAction(...)` without duplicating rule logic.
-2. Implement fair information boundaries (CPU inspects only `PlayerPerspectiveSnapshot`, never opponents' private hands).
-3. Implement strategic scoring/selection across normal turns, Case A/B draw decisions, Wild colour selection, +2 stacking / accept / last-chance / PLAY-vs-KEEP, Skip/Reverse/Skip Everyone targeting, and randomized thinking delay (`0.4s–1.8s`) via injectable delay/random abstractions.
-4. Add deterministic Stage 2 AI unit and match-simulation tests.
-
-## 11. Instructions for Continuing in a New Antigravity Conversation
+## 9. Instructions for Continuing in a New Antigravity Conversation
 1. Open a new Antigravity conversation in `D:\Happy_Coding\My_Code_In_Github\UNO_X`.
-2. Read `docs/PROJECT_STATUS.md`, `docs/TECHNICAL_ARCHITECTURE.md`, `docs/GAME_RULES.md`, and `docs/phase_reports/STAGE_01_REPORT.md` first.
-3. Run `flutter analyze` and `flutter test` inside `D:\Happy_Coding\My_Code_In_Github\UNO_X\uno_x` to confirm the 45-test baseline passes.
-4. Run **UNO X Stage 2 — CPU Intelligence & Strategic AI**.
+2. Read `docs/PROJECT_STATUS.md`, `docs/UI_UX_SPECIFICATION.md`, `docs/TECHNICAL_ARCHITECTURE.md`, `docs/CPU_AI_SPECIFICATION.md`, and `docs/phase_reports/STAGE_02_REPORT.md` first.
+3. Run `flutter analyze` and `flutter test` inside `D:\Happy_Coding\My_Code_In_Github\UNO_X\uno_x` to confirm the `63`-test baseline passes.
+4. Run **UNO X Stage 3 — Complete UI/UX, Gameplay Table & Animations**.
