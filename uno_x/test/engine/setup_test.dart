@@ -181,21 +181,24 @@ void main() {
       );
     });
 
-    test('allCpuSimulation factory supports 2-4 CPU seats for AI simulations', () {
-      for (final count in [2, 3, 4]) {
-        final cfg = GameConfig.allCpuSimulation(cpuCount: count);
-        expect(cfg.players.length, equals(count));
-        expect(cfg.players.every((p) => p.kind == PlayerKind.cpu), isTrue);
-      }
-      expect(
-        () => GameConfig.allCpuSimulation(cpuCount: 1),
-        throwsArgumentError,
-      );
-      expect(
-        () => GameConfig.allCpuSimulation(cpuCount: 5),
-        throwsArgumentError,
-      );
-    });
+    test(
+      'allCpuSimulation factory supports 2-4 CPU seats for AI simulations',
+      () {
+        for (final count in [2, 3, 4]) {
+          final cfg = GameConfig.allCpuSimulation(cpuCount: count);
+          expect(cfg.players.length, equals(count));
+          expect(cfg.players.every((p) => p.kind == PlayerKind.cpu), isTrue);
+        }
+        expect(
+          () => GameConfig.allCpuSimulation(cpuCount: 1),
+          throwsArgumentError,
+        );
+        expect(
+          () => GameConfig.allCpuSimulation(cpuCount: 5),
+          throwsArgumentError,
+        );
+      },
+    );
 
     test(
       'allCpuSimulation factory supports 2-4 CPU seats for AI simulations',

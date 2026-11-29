@@ -89,6 +89,14 @@ void main() {
       expect(humanSnap.viewerPlayerId, equals('human'));
       expect(humanSnap.viewerHand.length, equals(7));
       expect(humanSnap.players.length, equals(3));
+      expect(
+        humanSnap.previousDiscard,
+        equals(
+          engine.state.discardPile.length >= 2
+              ? engine.state.discardPile[engine.state.discardPile.length - 2]
+              : null,
+        ),
+      );
       for (final summary in humanSnap.players) {
         expect(summary.cardCount, equals(7));
       }

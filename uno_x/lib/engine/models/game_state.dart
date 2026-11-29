@@ -181,6 +181,9 @@ class GameState {
       drawPileCount: drawPile.length,
       discardPileCount: discardPile.length,
       topDiscard: topDiscard,
+      previousDiscard: discardPile.length >= 2
+          ? discardPile[discardPile.length - 2]
+          : null,
       activeColour: activeColour,
       direction: direction,
       currentPlayerId: currentPlayerId,
@@ -257,6 +260,7 @@ class PlayerPerspectiveSnapshot {
     required this.drawPileCount,
     required this.discardPileCount,
     required this.topDiscard,
+    this.previousDiscard,
     required this.activeColour,
     required this.direction,
     required this.currentPlayerId,
@@ -280,6 +284,7 @@ class PlayerPerspectiveSnapshot {
   final int drawPileCount;
   final int discardPileCount;
   final UnoCard topDiscard;
+  final UnoCard? previousDiscard;
   final CardColour activeColour;
   final TurnDirection direction;
   final String? currentPlayerId;

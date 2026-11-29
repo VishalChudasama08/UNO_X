@@ -109,3 +109,57 @@ uno_x/lib/engine/
 
 ## 9. Stage 2 CPU Layer Summary
 See `docs/CPU_AI_SPECIFICATION.md` for full details on `lib/cpu/` (`CpuDifficulty`, `CpuStrategyProfile`, `CpuDecisionContext`, `CpuStrategyEngine`, `CpuDifficultyAssigner`, `CpuThinkingPolicy`, `CpuMatchController`).
+
+---
+
+## 10. Stage 3 Presentation Layer & Native Integration
+
+### 10.1 Minimal Engine Compatibility Addition
+- Added `final UnoCard? previousDiscard;` to `PlayerPerspectiveSnapshot` (`uno_x/lib/engine/models/game_state.dart`), populated as `discardPile.length >= 2 ? discardPile[discardPile.length - 2] : null`, so the UI renders strictly the top discard and immediately previous discard without reading `GameState.discardPile` directly.
+
+### 10.2 Flutter Presentation Module Structure (`uno_x/lib/presentation/`)
+```text
+uno_x/lib/presentation/
+├── app/
+│   └── uno_x_app.dart                     # MaterialApp root wiring SettingsController, feedback, and test seams
+├── cards/
+│   ├── card_symbols.dart                  # CustomPainter vector glyphs (Skip, Reverse, single-arrow Skip Everyone, Wild)
+│   ├── uno_card_widget.dart               # Face-up & back card widget + semantics + elevation/glow
+│   └── human_hand_widget.dart             # Overlap/scroll fan + tap-select, tap-play, horizontal scrub, upward swipe
+├── controllers/
+│   ├── pausable_game_clock.dart           # Pausable GameClock preserving UNO window elapsed time across Pause
+│   ├── match_setup_config.dart            # UI setup config bridging cleanly to GameConfig + CpuAssignmentStrategy
+│   └── game_session_controller.dart       # Match lifecycle, epoch-guarded CPU turn scheduling, UNO polling, SkipEveryone cues, spectator 1x-4x
+├── overlays/
+│   ├── wild_colour_overlay.dart           # 4-colour Wild / Wild +4 chooser
+│   ├── plus_two_challenge_overlay.dart    # Held +2 stack vs Accept Penalty vs Last-Chance Draw
+│   ├── last_chance_decision_overlay.dart  # Last-Chance +2 revealed -> PLAY +2 vs KEEP +2
+│   ├── normal_draw_decision_overlay.dart  # Case A newly drawn playable card -> Play vs Keep
+│   ├── pause_menu_overlay.dart            # Resume, Restart (confirm), Main Menu (confirm)
+│   └── spectator_choice_overlay.dart      # WATCH vs LEAVE when human finishes before CPUs
+├── screens/
+│   ├── welcome_screen.dart
+│   ├── main_menu_screen.dart
+│   ├── how_to_play_screen.dart
+│   ├── game_setup_screen.dart
+│   ├── gameplay_screen.dart
+│   ├── results_screen.dart
+│   └── settings_screen.dart
+├── settings/
+│   ├── app_settings.dart                  # Music, SFX, Vibration, Animations, AppTableTheme JSON model
+│   ├── settings_store.dart                # ChannelSettingsStore (Android) & InMemorySettingsStore (tests)
+│   ├── settings_controller.dart
+│   └── feedback_service.dart              # HapticFeedback + SystemSound SFX gated by settings & AppLifecycleState
+├── table/
+│   ├── center_table_piles.dart            # Draw pile, top+previous discard, active colour, direction, +2 stack
+│   └── player_seat_widget.dart            # Opponent card counts, TURN halo, SkipEveryone skip glow, UNO & rank badges (no difficulty shown)
+└── theme/
+    └── uno_x_theme.dart                   # Obsidian Slate & Emerald Felt themes + vibrant suit tokens
+```
+
+### 10.3 Android Native Layer (`uno_x/android/`)
+- **`AndroidManifest.xml`:** `android:label="UNO X"`, `android:screenOrientation="sensorLandscape"`.
+- **`MainActivity.kt`:** Exposes `MethodChannel("com.example.uno_x/settings")` (`readJson` / `writeJson`) backed by Android `SharedPreferences("uno_x_settings", Context.MODE_PRIVATE)` — zero external pub packages or network dependencies.
+
+### 10.4 Concurrency & Pause Safety (`GameSessionController`)
+- Uses a monotonically increasing `_lifecycleEpoch` counter incremented on `pause()`, `resume()`, `restartMatch()`, `abandonToMenu()`, and `dispose()`. Async CPU turn timers and sequential `SkipEveryone` highlight steps abort immediately if their captured epoch no longer matches `_lifecycleEpoch`, preventing stale CPU plays or timer leaks across pause, backgrounding (`WidgetsBindingObserver`), restart, and exit.

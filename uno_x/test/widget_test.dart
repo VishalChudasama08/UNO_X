@@ -1,30 +1,39 @@
-// This is a basic Flutter widget test.
-//
-// To perform an interaction with a widget in your test, use the WidgetTester
-// utility in the flutter_test package. For example, you can send tap and scroll
-// gestures. You can also use WidgetTester to find child widgets in the widget
-// tree, read text, and verify that the values of widget properties are correct.
-
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:uno_x/main.dart';
+import 'package:uno_x/presentation/app/uno_x_app.dart';
+import 'package:uno_x/presentation/settings/settings_controller.dart';
+import 'package:uno_x/presentation/settings/settings_store.dart';
 
 void main() {
-  testWidgets('Counter increments smoke test', (WidgetTester tester) async {
-    // Build our app and trigger a frame.
-    await tester.pumpWidget(const MyApp());
+  testWidgets(
+    'UNO X app smoke test boots Welcome screen and navigates to Main Menu',
+    (WidgetTester tester) async {
+      tester.view.physicalSize = const Size(844, 390);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
 
-    // Verify that our counter starts at 0.
-    expect(find.text('0'), findsOneWidget);
-    expect(find.text('1'), findsNothing);
+      final settings = SettingsController(store: InMemorySettingsStore());
+      await settings.initialize();
 
-    // Tap the '+' icon and trigger a frame.
-    await tester.tap(find.byIcon(Icons.add));
-    await tester.pump();
+      await tester.pumpWidget(UnoXApp(settingsController: settings));
+      await tester.pumpAndSettle();
 
-    // Verify that our counter has incremented.
-    expect(find.text('0'), findsNothing);
-    expect(find.text('1'), findsOneWidget);
-  });
+      expect(find.text('UNO X'), findsOneWidget);
+      expect(find.byKey(const ValueKey('welcome_play_button')), findsOneWidget);
+
+      await tester.tap(find.byKey(const ValueKey('welcome_play_button')));
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const ValueKey('menu_play_button')), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('menu_how_to_play_button')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const ValueKey('menu_settings_button')),
+        findsOneWidget,
+      );
+    },
+  );
 }
