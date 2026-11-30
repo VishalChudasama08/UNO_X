@@ -1,0 +1,7 @@
+# Copy this template to untracked `android/key.properties` and fill in your
+# local release keystore details. NEVER commit `android/key.properties` or any
+# `.jks` / `.keystore` file to version control.
+storeFile=PATH_TO_YOUR_RELEASE_KEYSTORE_JKS
+storePassword=YOUR_KEYSTORE_PASSWORD
+keyAlias=uno_x_release
+keyPassword=YOUR_KEY_PASSWORD

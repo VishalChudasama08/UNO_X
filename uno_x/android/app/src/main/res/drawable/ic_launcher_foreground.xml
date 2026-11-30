@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Four suit accent tiles fanned cleanly inside adaptive safe zone -->
+    <group
+        android:pivotX="54"
+        android:pivotY="54"
+        android:rotation="-14">
+        <path
+            android:fillColor="#E53935"
+            android:strokeColor="#FFFFFF"
+            android:strokeWidth="1.6"
+            android:pathData="M28,31 L48,31 A4,4 0 0,1 52,35 L52,65 A4,4 0 0,1 48,69 L28,69 A4,4 0 0,1 24,65 L24,35 A4,4 0 0,1 28,31 Z" />
+    </group>
+    <group
+        android:pivotX="54"
+        android:pivotY="54"
+        android:rotation="14">
+        <path
+            android:fillColor="#1E88E5"
+            android:strokeColor="#FFFFFF"
+            android:strokeWidth="1.6"
+            android:pathData="M58,31 L78,31 A4,4 0 0,1 82,35 L82,65 A4,4 0 0,1 78,69 L58,69 A4,4 0 0,1 54,65 L54,35 A4,4 0 0,1 58,31 Z" />
+    </group>
+    <!-- Foreground center UNO X card -->
+    <path
+        android:fillColor="#121720"
+        android:strokeColor="#FFCA28"
+        android:strokeWidth="2.4"
+        android:pathData="M37,26 L71,26 A5,5 0 0,1 76,31 L76,77 A5,5 0 0,1 71,82 L37,82 A5,5 0 0,1 32,77 L32,31 A5,5 0 0,1 37,26 Z" />
+    <!-- Tilted crimson centre emblem -->
+    <group
+        android:pivotX="54"
+        android:pivotY="54"
+        android:rotation="-18">
+        <path
+            android:fillColor="#B71C1C"
+            android:strokeColor="#FFCA28"
+            android:strokeWidth="1.6"
+            android:pathData="M54,39 C64,39 70,45.5 70,54 C70,62.5 64,69 54,69 C44,69 38,62.5 38,54 C38,45.5 44,39 54,39 Z" />
+    </group>
+    <!-- Crisp gold X glyph -->
+    <path
+        android:strokeColor="#FFCA28"
+        android:strokeWidth="5.2"
+        android:strokeLineCap="round"
+        android:pathData="M45,45 L63,63 M63,45 L45,63" />
+    <!-- Small 4-colour corner pips -->
+    <path android:fillColor="#2E9E47" android:pathData="M38.5,33.5m-2.3,0a2.3,2.3 0,1 1,4.6 0a2.3,2.3 0,1 1,-4.6 0" />
+    <path android:fillColor="#FBC02D" android:pathData="M69.5,74.5m-2.3,0a2.3,2.3 0,1 1,4.6 0a2.3,2.3 0,1 1,-4.6 0" />
+</vector>

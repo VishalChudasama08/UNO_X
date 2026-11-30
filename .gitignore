@@ -1,0 +1,22 @@
+# Release signing secrets & keystores (never commit)
+*.jks
+*.keystore
+*.p12
+*.pfx
+*.secret
+key.properties
+**/key.properties
+.env
+.env.*
+
+# Build & tool caches
+uno_x/build/
+uno_x/.dart_tool/
+uno_x/.flutter-plugins-dependencies
+uno_x/coverage/
+uno_x/android/.gradle/
+.gradle/
+
+# Generated binary deliverables (keep release notes & SHA256SUMS tracked)
+release/*.apk
+release/*.aab
