@@ -1272,6 +1272,15 @@ function createCard(name, color){
 	$.cards[gameData.cardNum].highlight = $.cards['highlight'+gameData.cardNum];
 	$.cards[gameData.cardNum].eliminated = $.cards['eliminated'+gameData.cardNum];
 	$.cards[gameData.cardNum].shadow = $.cards['shadow'+gameData.cardNum];
+	$.cards[gameData.cardNum].highlight.mouseEnabled = false;
+	$.cards[gameData.cardNum].eliminated.mouseEnabled = false;
+	$.cards[gameData.cardNum].shadow.mouseEnabled = false;
+	$.cards[gameData.cardNum].mouseChildren = false;
+	if(bgCover && bgCover.image){
+		var cardW = bgCover.image.naturalWidth;
+		var cardH = bgCover.image.naturalHeight;
+		$.cards[gameData.cardNum].hitArea = new createjs.Shape(new createjs.Graphics().beginFill("#000").drawRect(-cardW/2, -cardH/2, cardW, cardH));
+	}
 
 	var returnCard = $.cards[gameData.cardNum];
 	// returnCard.scaleY = 0.5;
@@ -1367,13 +1376,17 @@ function preparePlayers(){
 		$.players["stats" + n].playerName = newPlayerName;
 		$.players["stats" + n].playerScore = newPlayerScore;
 		$.players["stats" + n].visible = false;
+		$.players["stats" + n].mouseEnabled = false;
+		$.players["stats" + n].mouseChildren = false;
 		$.players["stats" + n].addChild(newPlayerLine, newPlayerName, newPlayerScore);
 
 		$.players["call" + n] = new createjs.Bitmap(loader.getResult('buttonCall'));
 		$.players["call" + n].visible = false;
 		$.players["called" + n] = new createjs.Bitmap(loader.getResult('buttonCalled'));
 		$.players["called" + n].visible = false;
+		$.players["called" + n].mouseEnabled = false;
 		centerReg($.players["call" + n]);
+		createHitarea($.players["call" + n]);
 		centerReg($.players["called" + n]);
 
 		$.players["call" + n].callIndex = n;
@@ -1392,6 +1405,7 @@ function preparePlayers(){
 		$.players["aim" + n] = new createjs.Bitmap(loader.getResult('buttonAim'));
 		$.players["aim" + n].visible = false;
 		centerReg($.players["aim" + n]);
+		createHitarea($.players["aim" + n]);
 		$.players["aim" + n].playerIndex = n;
 		$.players["aim" + n].cursor = "pointer";
 		$.players["aim" + n].addEventListener("click", function(evt) {
@@ -1428,17 +1442,22 @@ function preparePlayers(){
 		$.players["arrow" + n].itemArrowR = itemArrowR;
 		$.players["arrow" + n].addChild(itemArrowL, itemArrowR);
 		$.players["arrow" + n].visible = false;
+		$.players["arrow" + n].mouseEnabled = false;
+		$.players["arrow" + n].mouseChildren = false;
 
 		$.players["target" + n] = new createjs.Bitmap(loader.getResult('itemTarget'));
 		$.players["target" + n].visible = false;
+		$.players["target" + n].mouseEnabled = false;
 		centerReg($.players["target" + n]);
 
 		$.players["skip" + n] = new createjs.Bitmap(loader.getResult('itemSkip'));
 		$.players["skip" + n].visible = false;
+		$.players["skip" + n].mouseEnabled = false;
 		centerReg($.players["skip" + n]);
 
 		$.players["eliminated" + n] = new createjs.Bitmap(loader.getResult('itemEliminated'));
 		$.players["eliminated" + n].visible = false;
+		$.players["eliminated" + n].mouseEnabled = false;
 		centerReg($.players["eliminated" + n]);
 
 		cardsPlayersContainer.addChild($.players[n], $.players["stats" + n], $.players["call" + n], $.players["called" + n], $.players["aim" + n], $.players["skip" + n], $.players["target" + n], $.players["eliminated" + n], $.players["arrow" + n]);
@@ -3386,8 +3405,10 @@ function share(action){
 
 function sendEvent(typeVar,valueVar){
     try {
-        var messageBody = {type: typeVar, value: valueVar}
-        window.webkit.messageHandlers.ports.postMessage(messageBody);
+        if (window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.ports) {
+            var messageBody = {type: typeVar, value: valueVar};
+            window.webkit.messageHandlers.ports.postMessage(messageBody);
+        }
     } catch (err) {
         console.log(err);
     }

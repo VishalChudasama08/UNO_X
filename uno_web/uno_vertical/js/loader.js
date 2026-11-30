@@ -183,6 +183,9 @@
 		// manifest.push({src:'assets/sounds/music_main.mp3', id:'musicMain'});
 		
 		// createjs.Sound.alternateExtensions = ["mp3"];
+		if(window.location.protocol.substr(0, 4) === "file" && !(createjs.BrowserDetect && (createjs.BrowserDetect.isIOS || createjs.BrowserDetect.isAndroid || createjs.BrowserDetect.isBlackberry))){
+			createjs.Sound.registerPlugins([createjs.HTMLAudioPlugin]);
+		}
 		loader.installPlugin(createjs.Sound);
 	}
 	
@@ -247,8 +250,10 @@ function toggleLoader(con){
 
 function sendEvent(typeVar,valueVar){
     try {
-        var messageBody = {type: typeVar, value: valueVar}
-        window.webkit.messageHandlers.ports.postMessage(messageBody);
+        if (window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.ports) {
+            var messageBody = {type: typeVar, value: valueVar};
+            window.webkit.messageHandlers.ports.postMessage(messageBody);
+        }
     } catch (err) {
         console.log(err);
     }

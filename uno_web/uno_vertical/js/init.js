@@ -13,11 +13,11 @@
 	  var resumeAudioContext = function() {
 		// handler for fixing suspended audio context in Chrome
 		try {
-			if (createjs.WebAudioPlugin.context.state === "suspended") {
+			if (createjs.WebAudioPlugin && createjs.WebAudioPlugin.context && createjs.WebAudioPlugin.context.state === "suspended") {
 				createjs.WebAudioPlugin.context.resume();
-				// Should only need to fire once
-				window.removeEventListener("click", resumeAudioContext);
 			}
+			window.removeEventListener("click", resumeAudioContext);
+			window.removeEventListener("touchstart", resumeAudioContext);
 		} catch (e) {
 			// SoundJS context or web audio plugin may not exist
 			console.error("There was an error while trying to resume the SoundJS Web Audio context...");
@@ -25,11 +25,7 @@
 		}
 	};
 	window.addEventListener("click", resumeAudioContext);
-	 
-	 // Check for running exported on file protocol
-	if (window.location.protocol.substr(0, 4) === "file"){
-		alert("To install the game just upload folder 'game' to your server. The game won't run locally with some browser like Chrome due to some security mode.");
-	}
+	window.addEventListener("touchstart", resumeAudioContext);
 	 
 	 
 	 $(window).resize(function(){

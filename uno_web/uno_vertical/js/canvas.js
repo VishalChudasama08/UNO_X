@@ -251,6 +251,7 @@ function buildGameCanvas(){
 		$.colors[n] = new createjs.Sprite(colorSpriteData, 'animate');
 		$.colors[n].framerate = 20;
 		$.colors[n].gotoAndStop(n);
+		$.colors[n].hitArea = new createjs.Shape(new createjs.Graphics().beginFill("#000").drawRect(-_regX, -_regY, _frameW, _frameH));
 		colorsInnerContainer.addChild($.colors[n]);
 	}
 
@@ -373,10 +374,56 @@ function buildGameCanvas(){
 	centerReg(buttonSettings);
 	
 	// createHitarea(buttonFullscreen);
+	createHitarea(buttonPlay);
+	createHitarea(buttonLocal);
+	createHitarea(buttonOnline);
+	createHitarea(buttonPlayersL);
+	createHitarea(buttonPlayersR);
+	createHitarea(buttonPointsL);
+	createHitarea(buttonPointsR);
+	createHitarea(buttonTypeL);
+	createHitarea(buttonTypeR);
+	createHitarea(buttonThemeL);
+	createHitarea(buttonThemeR);
+	createHitarea(buttonNext);
+	createHitarea(buttonStart);
+	createHitarea(buttonTutorial);
+	createHitarea(buttonTutorialL);
+	createHitarea(buttonTutorialR);
+	createHitarea(buttonBack);
+	createHitarea(buttonContinue);
 	createHitarea(buttonSoundOn);
 	createHitarea(buttonSoundOff);
+	createHitarea(buttonMusicOn);
+	createHitarea(buttonMusicOff);
 	createHitarea(buttonExit);
 	createHitarea(buttonSettings);
+	createHitarea(itemResult);
+	createHitarea(itemResultP);
+
+	// Disable pixel hit-testing on decorative bitmaps/containers (prevents tainted canvas getImageData errors on file://)
+	bg.mouseEnabled = false;
+	bgP.mouseEnabled = false;
+	logo.mouseEnabled = false;
+	logoP.mouseEnabled = false;
+	itemOptions.mouseEnabled = false;
+	itemPlayerNumbers.mouseEnabled = false;
+	itemPoints.mouseEnabled = false;
+	itemType.mouseEnabled = false;
+	themeContainer.mouseEnabled = false;
+	themeContainer.mouseChildren = false;
+	for(var n=0; n<15; n++){
+		$.tutorial[n].mouseEnabled = false;
+	}
+	itemColors.mouseEnabled = false;
+	itemFrozen.mouseEnabled = false;
+	itemColorBg.mouseEnabled = false;
+	statusContainer.mouseEnabled = false;
+	statusContainer.mouseChildren = false;
+	guideContainer.mouseEnabled = false;
+	guideContainer.mouseChildren = false;
+	cardScoreContainer.mouseEnabled = false;
+	cardScoreContainer.mouseChildren = false;
 	optionsContainer = new createjs.Container();
 	optionsContainer.addChild( buttonSoundOn, buttonSoundOff, buttonMusicOn, buttonMusicOff, buttonExit);
 	optionsContainer.visible = false;
@@ -390,6 +437,11 @@ function buildGameCanvas(){
 	
 	buttonCancel = new createjs.Bitmap(loader.getResult('buttonCancel'));
 	centerReg(buttonCancel);
+
+	createHitarea(itemExit);
+	createHitarea(itemExitP);
+	createHitarea(buttonConfirm);
+	createHitarea(buttonCancel);
 	
 	popTitleTxt = new createjs.Text();
 	popTitleTxt.font = "60px bpreplaybold";
@@ -705,5 +757,7 @@ function centerReg(obj){
 }
 
 function createHitarea(obj){
-	obj.hitArea = new createjs.Shape(new createjs.Graphics().beginFill("#000").drawRect(0, 0, obj.image.naturalWidth, obj.image.naturalHeight));	
+	if(obj && obj.image){
+		obj.hitArea = new createjs.Shape(new createjs.Graphics().beginFill("#000").drawRect(0, 0, obj.image.naturalWidth, obj.image.naturalHeight));	
+	}
 }

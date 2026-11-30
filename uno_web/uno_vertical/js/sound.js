@@ -13,9 +13,46 @@ var soundID = 0;
 var soundPushArr = [];
 var soundLoopPushArr = [];
 var musicPushArr = [];
+var audioUnlocked = false;
+var pendingMusicLoop = null;
+
+function isAudioAllowed(){
+	if(audioUnlocked){
+		return true;
+	}
+	if(typeof createjs !== 'undefined' && createjs.WebAudioPlugin && createjs.WebAudioPlugin.context && createjs.WebAudioPlugin.context.state === "running"){
+		audioUnlocked = true;
+		return true;
+	}
+	return false;
+}
+
+(function(){
+	var unlockAudio = function(){
+		audioUnlocked = true;
+		try {
+			if(typeof createjs !== 'undefined' && createjs.WebAudioPlugin && createjs.WebAudioPlugin.context && createjs.WebAudioPlugin.context.state === "suspended"){
+				createjs.WebAudioPlugin.context.resume();
+			}
+		} catch (e) {}
+		if(pendingMusicLoop && soundOn && !musicMute){
+			var queuedMusic = pendingMusicLoop;
+			pendingMusicLoop = null;
+			playMusicLoop(queuedMusic);
+		}
+		window.removeEventListener("pointerdown", unlockAudio, true);
+		window.removeEventListener("touchstart", unlockAudio, true);
+		window.removeEventListener("click", unlockAudio, true);
+		window.removeEventListener("keydown", unlockAudio, true);
+	};
+	window.addEventListener("pointerdown", unlockAudio, true);
+	window.addEventListener("touchstart", unlockAudio, true);
+	window.addEventListener("click", unlockAudio, true);
+	window.addEventListener("keydown", unlockAudio, true);
+})();
 
 function playSound(soundName, vol){
-	if(soundOn){
+	if(soundOn && isAudioAllowed()){
 		var thisSoundID = soundID;
 		soundPushArr.push(thisSoundID);
 		soundID++;
@@ -80,6 +117,10 @@ function stopSoundLoop(soundName){
 
 function playMusicLoop(soundName){
 	if(soundOn){
+		if(!isAudioAllowed()){
+			pendingMusicLoop = soundName;
+			return;
+		}
 		if($.sound[soundName]==null){
 			musicPushArr.push(soundName);
 
