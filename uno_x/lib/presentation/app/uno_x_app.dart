@@ -66,8 +66,7 @@ class _UnoXAppState extends State<UnoXApp> with WidgetsBindingObserver {
     }
 
     SystemChrome.setPreferredOrientations(const [
-      DeviceOrientation.landscapeLeft,
-      DeviceOrientation.landscapeRight,
+      DeviceOrientation.portraitUp,
     ]);
   }
 
@@ -79,8 +78,7 @@ class _UnoXAppState extends State<UnoXApp> with WidgetsBindingObserver {
     } else if (state == AppLifecycleState.resumed) {
       _feedbackService.onResumeLifecycle();
       SystemChrome.setPreferredOrientations(const [
-        DeviceOrientation.landscapeLeft,
-        DeviceOrientation.landscapeRight,
+        DeviceOrientation.portraitUp,
       ]);
     }
   }
@@ -182,6 +180,11 @@ class _UnoXAppState extends State<UnoXApp> with WidgetsBindingObserver {
     required List<PlayerSummary> players,
     required List<String> finishedOrder,
   }) {
+    final mode = _activeSession?.gameMode ?? _lastSetupConfig.mode;
+    final scores = Map<String, int>.from(
+      _activeSession?.cumulativeScores ?? const {},
+    );
+    final goal = _activeSession?.classicGoalPoints;
     _disposeActiveSession();
     _navKey.currentState?.pushAndRemoveUntil(
       _route<void>(
@@ -189,6 +192,9 @@ class _UnoXAppState extends State<UnoXApp> with WidgetsBindingObserver {
           tableTheme: _settingsController.settings.tableTheme,
           players: players,
           finishedOrder: finishedOrder,
+          gameMode: mode,
+          cumulativeScores: scores,
+          classicGoalPoints: goal,
           onPlayAgain: () {
             // Return to setup with previous settings preselected so the user
             // starts a fresh game/shuffle/randomization cleanly.
@@ -210,6 +216,9 @@ class _UnoXAppState extends State<UnoXApp> with WidgetsBindingObserver {
     if (_ownsSettingsController) {
       _settingsController.dispose();
     }
+    if (widget.feedbackService == null) {
+      _feedbackService.dispose();
+    }
     super.dispose();
   }
 
@@ -229,6 +238,7 @@ class _UnoXAppState extends State<UnoXApp> with WidgetsBindingObserver {
             animationsEnabled: settings.animationsEnabled,
             onPlayPressed: () {
               _feedbackService.onUserGesture();
+              _feedbackService.playButtonClick();
               _openMainMenu(replace: true);
             },
           ),

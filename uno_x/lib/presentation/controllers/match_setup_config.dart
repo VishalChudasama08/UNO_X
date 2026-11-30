@@ -7,6 +7,7 @@ enum CpuSetupModeChoice { manual, balancedRandom, customDistribution }
 
 class MatchSetupConfig {
   MatchSetupConfig({
+    this.modeConfig = const GameModeConfig.unoX(),
     this.totalPlayers = 4,
     this.cpuSetupMode = CpuSetupModeChoice.balancedRandom,
     Map<String, CpuDifficulty>? manualDifficulties,
@@ -30,12 +31,17 @@ class MatchSetupConfig {
     }
   }
 
+  final GameModeConfig modeConfig;
   final int totalPlayers;
   final CpuSetupModeChoice cpuSetupMode;
   final Map<String, CpuDifficulty> manualDifficulties;
   final int easyPercent;
   final int mediumPercent;
   final int hardPercent;
+
+  GameMode get mode => modeConfig.mode;
+
+  int get classicGoalPoints => modeConfig.classicGoalPoints;
 
   int get cpuCount => totalPlayers - 1;
 
@@ -77,6 +83,7 @@ class MatchSetupConfig {
   }
 
   MatchSetupConfig copyWith({
+    GameModeConfig? modeConfig,
     int? totalPlayers,
     CpuSetupModeChoice? cpuSetupMode,
     Map<String, CpuDifficulty>? manualDifficulties,
@@ -85,6 +92,7 @@ class MatchSetupConfig {
     int? hardPercent,
   }) {
     return MatchSetupConfig(
+      modeConfig: modeConfig ?? this.modeConfig,
       totalPlayers: totalPlayers ?? this.totalPlayers,
       cpuSetupMode: cpuSetupMode ?? this.cpuSetupMode,
       manualDifficulties: manualDifficulties ?? this.manualDifficulties,

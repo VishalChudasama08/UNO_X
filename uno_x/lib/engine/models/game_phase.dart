@@ -22,6 +22,10 @@ enum GamePhase {
   /// the accumulated penalty.
   awaitingLastChancePlusTwoDecision,
 
+  /// Classic-only pause after a round finishes when no player has reached the
+  /// target score yet; UI shows round breakdown before starting next round.
+  roundComplete,
+
   /// All players have finished (or only one player remained and received the
   /// final rank), ending the match.
   gameComplete,

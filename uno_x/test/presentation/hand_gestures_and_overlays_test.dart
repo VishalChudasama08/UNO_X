@@ -72,7 +72,7 @@ void main() {
     }
 
     testWidgets(
-      'tap selects, second tap plays, horizontal swipe changes selection, upward swipe plays, no PLAY button',
+      'single tap plays legal card, horizontal swipe scrubs safely, invalid tap rejects, upward swipe plays, no PLAY button',
       (WidgetTester tester) async {
         final state = EngineTestHelper.buildCustomState(
           players: [
@@ -105,19 +105,7 @@ void main() {
         // No separate PLAY button
         expect(find.widgetWithText(ElevatedButton, 'PLAY'), findsNothing);
 
-        // 1. Tap 1st card -> selects without playing
-        await tester.tap(find.byKey(ValueKey('hand_card_${hand[0].id}')));
-        await tester.pump();
-        expect(session.selectedCardId, equals(hand[0].id));
-        expect(session.snapshot.viewerHand.length, equals(3));
-
-        // 2. Tap DIFFERENT card -> selects that card without playing
-        await tester.tap(find.byKey(ValueKey('hand_card_${hand[1].id}')));
-        await tester.pump();
-        expect(session.selectedCardId, equals(hand[1].id));
-        expect(session.snapshot.viewerHand.length, equals(3));
-
-        // 3. Horizontal swipe across hand -> changes selection safely without playing
+        // 1. Horizontal swipe across hand -> changes selection safely without playing
         await tester.drag(
           find.byKey(const ValueKey('human_hand_widget')),
           const Offset(-120, 0),
@@ -125,10 +113,7 @@ void main() {
         await tester.pump();
         expect(session.snapshot.viewerHand.length, equals(3));
 
-        // 4. Tap invalid card (Blue 8) twice -> rejected cleanly without state mutation
-        await tester.tap(find.byKey(ValueKey('hand_card_${hand[2].id}')));
-        await tester.pump();
-        expect(session.selectedCardId, equals(hand[2].id));
+        // 2. Single tap invalid card (Blue 8) -> rejected cleanly with toast banner
         await tester.tap(find.byKey(ValueKey('hand_card_${hand[2].id}')));
         await tester.pump();
         expect(session.snapshot.viewerHand.length, equals(3));
@@ -137,15 +122,10 @@ void main() {
           findsOneWidget,
         );
 
-        // 5. Select Red 2 and swipe upward to play!
-        await tester.tap(find.byKey(ValueKey('hand_card_${hand[1].id}')));
+        // 3. Single tap legal card (Red 1) -> plays immediately (Reference Control)!
+        await tester.tap(find.byKey(ValueKey('hand_card_${hand[0].id}')));
         await tester.pump();
-        await tester.drag(
-          find.byKey(ValueKey('hand_card_${hand[1].id}')),
-          const Offset(0, -80),
-        );
-        await tester.pump();
-        expect(session.snapshot.topDiscard.id, equals(hand[1].id));
+        expect(session.snapshot.topDiscard.id, equals(hand[0].id));
         expect(session.snapshot.viewerHand.length, equals(2));
 
         session.dispose();
@@ -183,8 +163,6 @@ void main() {
         final wildSession = await pumpCustomGameplay(tester, wildState);
         final wildCard = wildSession.snapshot.viewerHand.first;
 
-        await tester.tap(find.byKey(ValueKey('hand_card_${wildCard.id}')));
-        await tester.pump();
         await tester.tap(find.byKey(ValueKey('hand_card_${wildCard.id}')));
         await tester.pump();
 

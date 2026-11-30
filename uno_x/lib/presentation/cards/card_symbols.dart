@@ -12,28 +12,37 @@ class UnoCardCenterSymbol extends StatelessWidget {
     super.key,
     required this.card,
     required this.size,
+    this.foregroundColor = Colors.white,
   });
 
   final UnoCard card;
   final double size;
+  final Color foregroundColor;
 
   @override
   Widget build(BuildContext context) {
     return switch (card.type) {
-      CardType.number => _NumberSymbol(number: card.number!, size: size),
+      CardType.number => _NumberSymbol(
+        number: card.number!,
+        size: size,
+        color: foregroundColor,
+      ),
       CardType.skip => CustomPaint(
         size: Size.square(size),
-        painter: _SkipPainter(),
+        painter: _SkipPainter(color: foregroundColor),
       ),
       CardType.reverse => CustomPaint(
         size: Size.square(size),
-        painter: _ReversePainter(),
+        painter: _ReversePainter(color: foregroundColor),
       ),
       CardType.skipEveryone => CustomPaint(
         size: Size.square(size),
-        painter: _SkipEveryonePainter(),
+        painter: _SkipEveryonePainter(color: foregroundColor),
       ),
-      CardType.drawTwo => _DrawTwoSymbol(size: size),
+      CardType.drawTwo => _DrawTwoSymbol(
+        size: size,
+        cardColor: foregroundColor,
+      ),
       CardType.wild => CustomPaint(
         size: Size.square(size),
         painter: _WildQuadPainter(),
@@ -44,10 +53,15 @@ class UnoCardCenterSymbol extends StatelessWidget {
 }
 
 class _NumberSymbol extends StatelessWidget {
-  const _NumberSymbol({required this.number, required this.size});
+  const _NumberSymbol({
+    required this.number,
+    required this.size,
+    required this.color,
+  });
 
   final int number;
   final double size;
+  final Color color;
 
   @override
   Widget build(BuildContext context) {
@@ -58,15 +72,15 @@ class _NumberSymbol extends StatelessWidget {
         Text(
           '$number',
           style: TextStyle(
-            fontSize: size * 0.88,
+            fontSize: size * 0.86,
             fontWeight: FontWeight.w900,
-            color: Colors.white,
-            height: 0.95,
+            color: color,
+            height: 0.94,
             shadows: const [
               Shadow(
-                color: Color(0x88000000),
-                offset: Offset(1.5, 2.0),
-                blurRadius: 3,
+                color: Color(0x55000000),
+                offset: Offset(1.0, 1.8),
+                blurRadius: 2.5,
               ),
             ],
           ),
@@ -76,7 +90,7 @@ class _NumberSymbol extends StatelessWidget {
             width: size * 0.42,
             height: math.max(2.0, size * 0.08),
             decoration: BoxDecoration(
-              color: Colors.white,
+              color: color,
               borderRadius: BorderRadius.circular(2),
             ),
           ),
@@ -86,14 +100,18 @@ class _NumberSymbol extends StatelessWidget {
 }
 
 class _SkipPainter extends CustomPainter {
+  const _SkipPainter({required this.color});
+
+  final Color color;
+
   @override
   void paint(Canvas canvas, Size size) {
     final center = Offset(size.width / 2, size.height / 2);
-    final radius = size.width * 0.36;
+    final radius = size.width * 0.35;
     final stroke = Paint()
-      ..color = Colors.white
+      ..color = color
       ..style = PaintingStyle.stroke
-      ..strokeWidth = math.max(3.0, size.width * 0.12)
+      ..strokeWidth = math.max(3.0, size.width * 0.125)
       ..strokeCap = StrokeCap.round;
 
     canvas.drawCircle(center, radius, stroke);
@@ -106,27 +124,31 @@ class _SkipPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
+  bool shouldRepaint(covariant _SkipPainter oldDelegate) =>
+      oldDelegate.color != color;
 }
 
 /// Classic two-arrow Reverse symbol.
 class _ReversePainter extends CustomPainter {
+  const _ReversePainter({required this.color});
+
+  final Color color;
+
   @override
   void paint(Canvas canvas, Size size) {
     final paint = Paint()
-      ..color = Colors.white
+      ..color = color
       ..style = PaintingStyle.stroke
-      ..strokeWidth = math.max(2.6, size.width * 0.10)
+      ..strokeWidth = math.max(2.6, size.width * 0.105)
       ..strokeCap = StrokeCap.round
       ..strokeJoin = StrokeJoin.round;
     final fill = Paint()
-      ..color = Colors.white
+      ..color = color
       ..style = PaintingStyle.fill;
 
     final w = size.width;
     final h = size.height;
 
-    // Top arrow pointing right
     final topY = h * 0.34;
     canvas.drawLine(Offset(w * 0.22, topY), Offset(w * 0.72, topY), paint);
     final topHead = Path()
@@ -136,7 +158,6 @@ class _ReversePainter extends CustomPainter {
       ..close();
     canvas.drawPath(topHead, fill);
 
-    // Bottom arrow pointing left
     final botY = h * 0.66;
     canvas.drawLine(Offset(w * 0.78, botY), Offset(w * 0.28, botY), paint);
     final botHead = Path()
@@ -148,25 +169,28 @@ class _ReversePainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
+  bool shouldRepaint(covariant _ReversePainter oldDelegate) =>
+      oldDelegate.color != color;
 }
 
-/// Custom Skip Everyone symbol: circular loop with ONE bold arrow head,
-/// visually distinct from Reverse (two arrows) and normal Skip (barred circle).
+/// Custom UNO-X Skip Everyone symbol: circular loop with ONE bold arrow head.
 class _SkipEveryonePainter extends CustomPainter {
+  const _SkipEveryonePainter({required this.color});
+
+  final Color color;
+
   @override
   void paint(Canvas canvas, Size size) {
     final center = Offset(size.width / 2, size.height / 2);
-    final radius = size.width * 0.34;
-    final strokeWidth = math.max(3.0, size.width * 0.11);
+    final radius = size.width * 0.33;
+    final strokeWidth = math.max(3.0, size.width * 0.115);
 
     final arcPaint = Paint()
-      ..color = Colors.white
+      ..color = color
       ..style = PaintingStyle.stroke
       ..strokeWidth = strokeWidth
       ..strokeCap = StrokeCap.round;
 
-    // 285-degree circular sweep ending in one bold arrowhead.
     const startAngle = -math.pi * 0.35;
     const sweepAngle = math.pi * 1.55;
     canvas.drawArc(
@@ -177,7 +201,6 @@ class _SkipEveryonePainter extends CustomPainter {
       arcPaint,
     );
 
-    // Single arrowhead at the end of the arc.
     final tipAngle = startAngle + sweepAngle;
     final tip = Offset(
       center.dx + radius * math.cos(tipAngle),
@@ -204,20 +227,20 @@ class _SkipEveryonePainter extends CustomPainter {
       ..lineTo(p2.dx, p2.dy)
       ..lineTo(p3.dx, p3.dy)
       ..close();
-    canvas.drawPath(headPath, Paint()..color = Colors.white);
-
-    // Central dot distinguishing "return to me / skip everyone"
-    canvas.drawCircle(center, size.width * 0.09, Paint()..color = Colors.white);
+    canvas.drawPath(headPath, Paint()..color = color);
+    canvas.drawCircle(center, size.width * 0.09, Paint()..color = color);
   }
 
   @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
+  bool shouldRepaint(covariant _SkipEveryonePainter oldDelegate) =>
+      oldDelegate.color != color;
 }
 
 class _DrawTwoSymbol extends StatelessWidget {
-  const _DrawTwoSymbol({required this.size});
+  const _DrawTwoSymbol({required this.size, required this.cardColor});
 
   final double size;
+  final Color cardColor;
 
   @override
   Widget build(BuildContext context) {
@@ -229,11 +252,11 @@ class _DrawTwoSymbol extends StatelessWidget {
         children: [
           Transform.translate(
             offset: Offset(-size * 0.11, -size * 0.08),
-            child: _miniCard(Colors.white.withValues(alpha: 0.85)),
+            child: _miniCard(cardColor.withValues(alpha: 0.88)),
           ),
           Transform.translate(
             offset: Offset(size * 0.11, size * 0.08),
-            child: _miniCard(Colors.white),
+            child: _miniCard(cardColor),
           ),
         ],
       ),
@@ -247,9 +270,9 @@ class _DrawTwoSymbol extends StatelessWidget {
       decoration: BoxDecoration(
         color: color,
         borderRadius: BorderRadius.circular(4),
-        border: Border.all(color: Colors.black26, width: 1),
+        border: Border.all(color: Colors.white, width: 1.4),
         boxShadow: const [
-          BoxShadow(color: Colors.black26, blurRadius: 2, offset: Offset(1, 1)),
+          BoxShadow(color: Colors.black38, blurRadius: 2.5, offset: Offset(1, 1)),
         ],
       ),
     );

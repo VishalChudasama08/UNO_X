@@ -45,12 +45,12 @@ class CpuDecisionContext {
     }
   }
 
-  /// Convenience builder from a live [UnoGameEngine] for [cpuPlayerId].
+  /// Convenience builder from a live [UnoSessionEngine] for [cpuPlayerId].
   ///
-  /// Extracts only [UnoGameEngine.snapshotForPlayer],
-  /// [UnoGameEngine.legalActionsForPlayer], and sanitized public events.
+  /// Extracts only [UnoSessionEngine.snapshotForPlayer],
+  /// [UnoSessionEngine.legalActionsForPlayer], and sanitized public events.
   factory CpuDecisionContext.fromEngine({
-    required UnoGameEngine engine,
+    required UnoSessionEngine engine,
     required String cpuPlayerId,
     required CpuDifficulty difficulty,
     CpuStrategyProfile? profileOverride,

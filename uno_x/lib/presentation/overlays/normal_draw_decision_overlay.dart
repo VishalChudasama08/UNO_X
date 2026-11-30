@@ -13,11 +13,13 @@ class NormalDrawDecisionOverlay extends StatelessWidget {
     required this.drawnCard,
     required this.onPlayDrawnCard,
     required this.onKeepDrawnCard,
+    this.allowKeep = true,
   });
 
   final UnoCard drawnCard;
   final VoidCallback onPlayDrawnCard;
   final VoidCallback onKeepDrawnCard;
+  final bool allowKeep;
 
   @override
   Widget build(BuildContext context) {
@@ -60,9 +62,11 @@ class NormalDrawDecisionOverlay extends StatelessWidget {
                             ),
                           ),
                           const SizedBox(height: 6),
-                          const Text(
-                            'You may play only this newly drawn card now, or keep it and end your turn.',
-                            style: TextStyle(
+                          Text(
+                            allowKeep
+                                ? 'You may play only this newly drawn card now, or keep it and end your turn.'
+                                : 'You drew a playable card. Play it now to continue your turn.',
+                            style: const TextStyle(
                               fontSize: 12,
                               color: UnoXTheme.textSecondary,
                             ),
@@ -73,12 +77,14 @@ class NormalDrawDecisionOverlay extends StatelessWidget {
                             onPressed: onPlayDrawnCard,
                             child: const Text('Play Drawn Card'),
                           ),
-                          const SizedBox(height: 8),
-                          OutlinedButton(
-                            key: const ValueKey('keep_drawn_card_button'),
-                            onPressed: onKeepDrawnCard,
-                            child: const Text('Keep & End Turn'),
-                          ),
+                          if (allowKeep) ...[
+                            const SizedBox(height: 8),
+                            OutlinedButton(
+                              key: const ValueKey('keep_drawn_card_button'),
+                              onPressed: onKeepDrawnCard,
+                              child: const Text('Keep & End Turn'),
+                            ),
+                          ],
                         ],
                       ),
                     ),

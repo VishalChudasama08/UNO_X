@@ -28,16 +28,10 @@ All Stage 4 code defects discovered during verification (`BUG-001` through `BUG-
 - **Release Impact:** Extremely rare in 2–4p matches (`0` occurrences across 100 Stage 4 property games and `0` across 120 Stage 4 CPU simulations); preserve isolation unless user specifies a final rule.
 - **Next Action:** Keep isolated unless finalized by user.
 
-### KI-003 — Audio Assets Placeholder (Background Music Toggle)
-- **Severity:** Low
-- **Affected Module:** `uno_x/lib/presentation/settings/feedback_service.dart`, `uno_x/lib/presentation/screens/settings_screen.dart`
-- **Reproduction Steps:** Toggle `Background Music` or `Sound Effects` in `SettingsScreen`.
-- **Expected Behaviour:** Preferences persist and audio respects toggles/lifecycle.
-- **Actual Behaviour:** Settings persist cleanly across full OS restarts (`MainActivity` `SharedPreferences`). SFX triggers lifecycle-gated `SystemSound.play(SystemSoundType.click)` + `HapticFeedback`; Music toggle persists cleanly as an audio hook without bundled `.mp3`/`.ogg` audio files.
-- **Root Cause:** Intentional asset minimization to keep APK lightweight and license-clean.
-- **Workaround:** All turn, skip, penalty, UNO, and card states remain 100% clear visually and via haptics.
-- **Release Impact:** Non-blocking for offline release; UI explicitly states placeholder hook readiness.
-- **Next Action:** Bundle optional audio assets only if requested prior to/in Stage 5.
+### KI-003 — Audio Assets Placeholder (Background Music Toggle) — **RESOLVED**
+- **Status:** **Resolved in Phase F (Audio & Haptics Integration)**
+- **Affected Module:** `uno_x/lib/presentation/settings/feedback_service.dart`, `uno_x/lib/presentation/screens/settings_screen.dart`, `uno_x/assets/audio/*.wav`, `uno_x/pubspec.yaml`
+- **Resolution:** Added `audioplayers: ^6.1.0` (`AudioPlayersBackend` + `NoOpAudioBackend` test seam), generated 14 original synthesized offline `.wav` SFX & background music assets inside `uno_x/assets/audio/` (zero copied `.mp3`/`.ogg` reference files), added independent Music & SFX volume sliders (`0.0–1.0`) persisted via `AppSettings` JSON, and verified `AUDIOFOCUS_GAIN` on physical device `RMX2001` (`VG45XKGMSKXSZTDI`). Also added `kotlin.incremental=false` to `uno_x/android/gradle.properties` to prevent Kotlin cross-drive incremental compilation cache crashes between `C:\` Pub Cache and `D:\` workspace.
 
 ### KI-004 — Stage 5 Release Signing Keystore & Multi-ABI Network Cache Note
 - **Severity:** High (Release Blocker for Public Distribution — Expected Stage 5 Task)

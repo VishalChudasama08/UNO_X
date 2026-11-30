@@ -102,7 +102,9 @@ class GameInvariants {
     }
 
     // 4. Current player & phase consistency.
-    if (state.phase == GamePhase.gameComplete) {
+    if (state.phase == GamePhase.roundComplete) {
+      violations.add('roundComplete is invalid for UNO-X state invariants.');
+    } else if (state.phase == GamePhase.gameComplete) {
       if (state.currentPlayerId != null) {
         violations.add('currentPlayerId must be null when game is complete.');
       }

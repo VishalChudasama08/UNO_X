@@ -5,12 +5,12 @@ import 'package:flutter/material.dart';
 import '../../engine/uno_x_engine.dart';
 import 'uno_card_widget.dart';
 
-/// Horizontal overlapping hand with exact UNO X touch/swipe semantics:
-/// 1. Tap unselected card -> selects it (lifts gently).
-/// 2. Tap already-selected card -> attempts to play it via engine.
-/// 3. Horizontal swipe across the hand -> changes selection without playing.
-/// 4. Upward swipe on the selected card -> attempts to play it via engine.
-/// 5. No separate PLAY button.
+/// Reference-faithful interactive hand widget:
+/// - Single tap on a card plays it (with press-down lift & release commit).
+/// - Tapping an unplayable card on your turn gives crisp horizontal shake
+///   feedback alongside engine rejection.
+/// - Horizontal drag scrolls large hands cleanly without accidental play.
+/// - Upward swipe also plays a card safely; no separate PLAY button.
 class HumanHandWidget extends StatefulWidget {
   const HumanHandWidget({
     super.key,
@@ -37,9 +37,26 @@ class HumanHandWidget extends StatefulWidget {
   State<HumanHandWidget> createState() => _HumanHandWidgetState();
 }
 
-class _HumanHandWidgetState extends State<HumanHandWidget> {
+class _HumanHandWidgetState extends State<HumanHandWidget>
+    with SingleTickerProviderStateMixin {
   final ScrollController _scrollController = ScrollController();
+  late final AnimationController _shakeController;
+  String? _pressedCardId;
+  String? _shakingCardId;
   double _verticalDragDelta = 0.0;
+
+  @override
+  void initState() {
+    super.initState();
+    _shakeController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 240),
+    )..addStatusListener((status) {
+        if (status == AnimationStatus.completed && mounted) {
+          setState(() => _shakingCardId = null);
+        }
+      });
+  }
 
   @override
   void didUpdateWidget(covariant HumanHandWidget oldWidget) {
@@ -75,8 +92,26 @@ class _HumanHandWidgetState extends State<HumanHandWidget> {
 
   @override
   void dispose() {
+    _shakeController.dispose();
     _scrollController.dispose();
     super.dispose();
+  }
+
+  void _triggerInvalidShake(String cardId) {
+    if (!widget.animationsEnabled) return;
+    setState(() => _shakingCardId = cardId);
+    _shakeController.forward(from: 0.0);
+  }
+
+  void _handleCardAttempt(UnoCard card) {
+    if (!widget.isHumanTurn) {
+      widget.onSelectCard(card.id);
+      return;
+    }
+    if (!widget.playableCardIds.contains(card.id)) {
+      _triggerInvalidShake(card.id);
+    }
+    widget.onPlayCard(card.id);
   }
 
   void _selectCardAtHorizontalPosition({
@@ -113,17 +148,15 @@ class _HumanHandWidgetState extends State<HumanHandWidget> {
       builder: (context, constraints) {
         final maxHeight = constraints.maxHeight.isFinite
             ? constraints.maxHeight
-            : 122.0;
-        final cardHeight = (maxHeight - 20.0).clamp(68.0, 108.0);
+            : 128.0;
+        final cardHeight = (maxHeight - 22.0).clamp(70.0, 118.0);
         final cardWidth = cardHeight * 0.68;
         const liftOffset = 14.0;
         final availableWidth = constraints.maxWidth;
 
-        // Compute adaptive overlap so small/medium hands fit cleanly without
-        // scrolling, while large hands scroll horizontally with comfortable hit targets.
         final n = widget.cards.length;
-        final maxStep = cardWidth * 0.86;
-        final minStep = cardWidth * 0.52;
+        final maxStep = cardWidth * 0.88;
+        final minStep = cardWidth * 0.50;
         final idealStep = n <= 1
             ? cardWidth
             : ((availableWidth - cardWidth - 16) / (n - 1)).clamp(
@@ -165,8 +198,10 @@ class _HumanHandWidgetState extends State<HumanHandWidget> {
               padding: const EdgeInsets.symmetric(horizontal: 8),
               child: Listener(
                 onPointerMove: (event) {
-                  // Horizontal glide updates selection safely without playing.
                   if (event.delta.dx.abs() > event.delta.dy.abs() * 1.2) {
+                    if (_pressedCardId != null) {
+                      setState(() => _pressedCardId = null);
+                    }
                     _selectCardAtHorizontalPosition(
                       localDx: event.localPosition.dx,
                       cardWidth: cardWidth,
@@ -180,13 +215,15 @@ class _HumanHandWidgetState extends State<HumanHandWidget> {
           );
         }
 
-        // Fits in viewport: horizontal drag directly scrubs selection across cards.
         return SizedBox(
           height: cardHeight + liftOffset + 6,
           child: Center(
             child: GestureDetector(
               behavior: HitTestBehavior.translucent,
               onHorizontalDragStart: (details) {
+                if (_pressedCardId != null) {
+                  setState(() => _pressedCardId = null);
+                }
                 _selectCardAtHorizontalPosition(
                   localDx: details.localPosition.dx,
                   cardWidth: cardWidth,
@@ -217,27 +254,78 @@ class _HumanHandWidgetState extends State<HumanHandWidget> {
     required double liftOffset,
   }) {
     final isSelected = widget.selectedCardId == card.id;
+    final isPressed = _pressedCardId == card.id;
     final isPlayable = widget.playableCardIds.contains(card.id);
     final isNewDrawHighlight = widget.highlightedCardId == card.id;
     final duration = widget.animationsEnabled
         ? const Duration(milliseconds: 140)
         : Duration.zero;
 
+    final topOffset = (isPressed || isSelected)
+        ? 0.0
+        : (widget.isHumanTurn && isPlayable ? liftOffset - 5.0 : liftOffset);
+
+    Widget cardBody = DecoratedBox(
+      decoration: isNewDrawHighlight
+          ? BoxDecoration(
+              borderRadius: BorderRadius.circular(cardWidth * 0.18),
+              boxShadow: const [
+                BoxShadow(
+                  color: Color(0xAA26C6DA),
+                  blurRadius: 10,
+                  spreadRadius: 1,
+                ),
+              ],
+            )
+          : const BoxDecoration(),
+      child: AnimatedScale(
+        scale: isPressed ? 1.05 : 1.0,
+        duration: widget.animationsEnabled
+            ? const Duration(milliseconds: 90)
+            : Duration.zero,
+        child: UnoCardWidget(
+          card: card,
+          width: cardWidth,
+          height: cardHeight,
+          isSelected: isPressed || isSelected,
+          isPlayable: isPlayable,
+          dimWhenUnplayable: widget.isHumanTurn,
+        ),
+      ),
+    );
+
+    if (_shakingCardId == card.id) {
+      cardBody = AnimatedBuilder(
+        animation: _shakeController,
+        builder: (context, child) {
+          final dx =
+              math.sin(_shakeController.value * math.pi * 4) *
+              6.0 *
+              (1.0 - _shakeController.value);
+          return Transform.translate(offset: Offset(dx, 0), child: child);
+        },
+        child: cardBody,
+      );
+    }
+
     return AnimatedPositioned(
       key: ValueKey('hand_card_${card.id}'),
       duration: duration,
       curve: Curves.easeOutCubic,
       left: index * step,
-      top: isSelected ? 0.0 : liftOffset,
+      top: topOffset,
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
-        onTap: () {
-          if (isSelected) {
-            widget.onPlayCard(card.id);
-          } else {
-            widget.onSelectCard(card.id);
-          }
+        onTapDown: (_) {
+          if (mounted) setState(() => _pressedCardId = card.id);
         },
+        onTapUp: (_) {
+          if (mounted) setState(() => _pressedCardId = null);
+        },
+        onTapCancel: () {
+          if (mounted) setState(() => _pressedCardId = null);
+        },
+        onTap: () => _handleCardAttempt(card),
         onVerticalDragStart: (_) {
           _verticalDragDelta = 0.0;
         },
@@ -249,38 +337,11 @@ class _HumanHandWidgetState extends State<HumanHandWidget> {
           final isUpwardSwipe =
               _verticalDragDelta <= -24.0 || velocityY <= -280.0;
           if (isUpwardSwipe) {
-            if (isSelected) {
-              widget.onPlayCard(card.id);
-            } else {
-              // Ambiguous/unselected upward swipe prefers safe selection over
-              // accidental play.
-              widget.onSelectCard(card.id);
-            }
+            _handleCardAttempt(card);
           }
           _verticalDragDelta = 0.0;
         },
-        child: DecoratedBox(
-          decoration: isNewDrawHighlight
-              ? BoxDecoration(
-                  borderRadius: BorderRadius.circular(cardWidth * 0.18),
-                  boxShadow: const [
-                    BoxShadow(
-                      color: Color(0xAA26C6DA),
-                      blurRadius: 10,
-                      spreadRadius: 1,
-                    ),
-                  ],
-                )
-              : const BoxDecoration(),
-          child: UnoCardWidget(
-            card: card,
-            width: cardWidth,
-            height: cardHeight,
-            isSelected: isSelected,
-            isPlayable: isPlayable,
-            dimWhenUnplayable: widget.isHumanTurn,
-          ),
-        ),
+        child: cardBody,
       ),
     );
   }

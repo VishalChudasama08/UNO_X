@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../engine/uno_x_engine.dart';
 import '../cards/human_hand_widget.dart';
 import '../controllers/game_session_controller.dart';
+import '../overlays/classic_round_summary_overlay.dart';
 import '../overlays/last_chance_decision_overlay.dart';
 import '../overlays/normal_draw_decision_overlay.dart';
 import '../overlays/pause_menu_overlay.dart';
@@ -11,8 +12,10 @@ import '../overlays/spectator_choice_overlay.dart';
 import '../overlays/wild_colour_overlay.dart';
 import '../settings/app_settings.dart';
 import '../settings/settings_controller.dart';
+import '../table/action_effect_banner.dart';
 import '../table/center_table_piles.dart';
 import '../table/player_seat_widget.dart';
+import '../theme/table_backdrop.dart';
 import '../theme/uno_x_theme.dart';
 
 /// Core responsive landscape UNO X gameplay table.
@@ -124,8 +127,6 @@ class _GameplayScreenState extends State<GameplayScreen>
         builder: (context, _) {
           final settings = widget.settingsController.settings;
           final snap = _session.snapshot;
-          final bg = UnoXTheme.tableBackground(settings.tableTheme);
-          final glow = UnoXTheme.tableCenterGlow(settings.tableTheme);
 
           final opponents = snap.players
               .where((p) => p.id != snap.viewerPlayerId)
@@ -133,14 +134,8 @@ class _GameplayScreenState extends State<GameplayScreen>
           final human = snap.playerSummaryById(snap.viewerPlayerId)!;
 
           return Scaffold(
-            body: Container(
-              decoration: BoxDecoration(
-                gradient: RadialGradient(
-                  center: const Alignment(0, -0.1),
-                  radius: 1.05,
-                  colors: [glow, bg],
-                ),
-              ),
+            body: TableBackdrop(
+              tableTheme: settings.tableTheme,
               child: SafeArea(
                 child: Stack(
                   children: [
@@ -152,34 +147,30 @@ class _GameplayScreenState extends State<GameplayScreen>
                       settings: settings,
                     ),
 
-                    // Temporary human UNO call control (ONLY while open, NO countdown)
+                    // Pulsing UNO / CALL action button (ONLY while open, NO countdown)
                     if (_session.showTemporaryUnoButton)
                       Positioned(
                         right: 18,
-                        bottom: 118,
-                        child: ElevatedButton.icon(
-                          key: const ValueKey('uno_declare_button'),
+                        bottom: 132,
+                        child: _PulsingUnoButton(
+                          animationsEnabled: settings.animationsEnabled,
                           onPressed: _session.declareUno,
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: UnoXTheme.cardRed,
-                            foregroundColor: Colors.white,
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 18,
-                              vertical: 12,
-                            ),
-                            elevation: 8,
-                          ),
-                          icon: const Icon(Icons.campaign_rounded),
-                          label: const Text(
-                            'UNO!',
-                            style: TextStyle(
-                              fontSize: 16,
-                              fontWeight: FontWeight.w900,
-                              letterSpacing: 1.0,
-                            ),
-                          ),
                         ),
                       ),
+
+                    // Center non-blocking special action effect badge (Skip/Reverse/+2/+4/UNO)
+                    Positioned(
+                      top: 64,
+                      left: 24,
+                      right: 24,
+                      child: Center(
+                        child: ActionEffectBanner(
+                          feedback: _session.feedback,
+                          animationsEnabled: settings.animationsEnabled,
+                          speedMultiplier: _session.activeSpeedMultiplier,
+                        ),
+                      ),
+                    ),
 
                     // Mandatory contextual overlays for human decisions
                     ..._buildDecisionOverlays(snap),
@@ -189,6 +180,15 @@ class _GameplayScreenState extends State<GameplayScreen>
                         humanPosition: human.finishingPosition ?? 1,
                         onWatch: _session.enterSpectatorMode,
                         onLeave: widget.onExitToMainMenu,
+                      ),
+
+                    if (_session.isRoundComplete &&
+                        _session.lastRoundSummary != null)
+                      ClassicRoundSummaryOverlay(
+                        summary: _session.lastRoundSummary!,
+                        players: snap.players,
+                        onNextRound: _session.startNextClassicRound,
+                        onMainMenu: widget.onExitToMainMenu,
                       ),
 
                     if (_session.isPaused)
@@ -219,13 +219,16 @@ class _GameplayScreenState extends State<GameplayScreen>
   }) {
     return LayoutBuilder(
       builder: (context, constraints) {
+        final isPortrait = constraints.maxHeight >= constraints.maxWidth;
         final isCompactHeight = constraints.maxHeight < 380;
-        final pileCardHeight = isCompactHeight ? 78.0 : 94.0;
+        final pileCardHeight = isPortrait
+            ? (opponents.length >= 3 ? 96.0 : 108.0)
+            : (isCompactHeight ? 78.0 : 94.0);
         final pileCardWidth = pileCardHeight * 0.68;
 
         return Column(
           children: [
-            // Top bar: Pause + Feedback Banner + Spectator controls (only in spectator mode)
+            // Top bar: Pause + Feedback Banner + Mode/Score or Spectator controls
             Padding(
               padding: const EdgeInsets.fromLTRB(12, 6, 12, 2),
               child: Row(
@@ -235,7 +238,8 @@ class _GameplayScreenState extends State<GameplayScreen>
                     tooltip: 'Pause',
                     onPressed: _session.pauseGame,
                     style: IconButton.styleFrom(
-                      backgroundColor: Colors.white10,
+                      backgroundColor: Colors.black.withValues(alpha: 0.28),
+                      side: const BorderSide(color: Colors.white24),
                     ),
                     icon: const Icon(Icons.pause_rounded, color: Colors.white),
                   ),
@@ -244,22 +248,67 @@ class _GameplayScreenState extends State<GameplayScreen>
                   if (_session.isSpectatorMode) ...[
                     const SizedBox(width: 8),
                     _buildSpectatorTopBar(),
-                  ] else
-                    const SizedBox(width: 48),
+                  ] else if (_session.isClassicMode) ...[
+                    const SizedBox(width: 8),
+                    Container(
+                      key: const ValueKey('classic_round_score_badge'),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 5,
+                      ),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF0A1D3B).withValues(alpha: 0.88),
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(
+                          color: UnoXTheme.accentGold.withValues(alpha: 0.72),
+                        ),
+                      ),
+                      child: Text(
+                        'R${_session.roundNumber} • You: ${_session.cumulativeScores[snap.viewerPlayerId] ?? 0}/${_session.classicGoalPoints ?? 100}',
+                        style: const TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w800,
+                          color: UnoXTheme.accentGold,
+                        ),
+                      ),
+                    ),
+                  ] else ...[
+                    const SizedBox(width: 8),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 4,
+                      ),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF0A1D3B).withValues(alpha: 0.75),
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(color: Colors.white24),
+                      ),
+                      child: const Text(
+                        'UNO X',
+                        style: TextStyle(
+                          fontSize: 10.5,
+                          fontWeight: FontWeight.w800,
+                          color: UnoXTheme.accentTeal,
+                        ),
+                      ),
+                    ),
+                  ],
                 ],
               ),
             ),
 
             // Middle table: Opponent seats + Center Draw/Discard piles
             Expanded(
-              flex: 5,
+              flex: isPortrait ? 6 : 5,
               child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 14),
+                padding: EdgeInsets.symmetric(horizontal: isPortrait ? 8 : 14),
                 child: _buildArenaLayout(
                   snap: snap,
                   opponents: opponents,
                   animationsEnabled: settings.animationsEnabled,
                   compact: isCompactHeight,
+                  isPortrait: isPortrait,
                   pileCardWidth: pileCardWidth,
                   pileCardHeight: pileCardHeight,
                 ),
@@ -332,16 +381,21 @@ class _GameplayScreenState extends State<GameplayScreen>
     required List<PlayerSummary> opponents,
     required bool animationsEnabled,
     required bool compact,
+    required bool isPortrait,
     required double pileCardWidth,
     required double pileCardHeight,
   }) {
-    Widget seatFor(PlayerSummary p) => PlayerSeatWidget(
+    final scores = _session.isClassicMode ? _session.cumulativeScores : null;
+
+    Widget seatFor(PlayerSummary p, {bool vertical = false}) => PlayerSeatWidget(
       key: ValueKey('player_seat_${p.id}'),
       player: p,
       isActiveTurn: snap.currentPlayerId == p.id,
       isSkipHighlighted: _session.highlightedSkippedPlayerId == p.id,
       animationsEnabled: animationsEnabled,
       compact: compact,
+      verticalCompact: vertical,
+      classicScore: scores != null ? (scores[p.id] ?? 0) : null,
     );
 
     final piles = CenterTablePiles(
@@ -349,6 +403,9 @@ class _GameplayScreenState extends State<GameplayScreen>
       canDraw: _session.canHumanDraw,
       animationsEnabled: animationsEnabled,
       onDrawTap: _session.drawFromPile,
+      onBlockedDrawTap: _session.isHumanTurn
+          ? _session.notifyInvalidDrawAttempt
+          : null,
       cardWidth: pileCardWidth,
       cardHeight: pileCardHeight,
     );
@@ -356,6 +413,7 @@ class _GameplayScreenState extends State<GameplayScreen>
     if (opponents.length == 1) {
       return Column(
         children: [
+          if (isPortrait) const SizedBox(height: 8),
           seatFor(opponents[0]),
           Expanded(child: Center(child: piles)),
         ],
@@ -365,9 +423,14 @@ class _GameplayScreenState extends State<GameplayScreen>
     if (opponents.length == 2) {
       return Column(
         children: [
+          if (isPortrait) const SizedBox(height: 8),
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-            children: [seatFor(opponents[0]), seatFor(opponents[1])],
+            children: [
+              Flexible(child: seatFor(opponents[0])),
+              const SizedBox(width: 8),
+              Flexible(child: seatFor(opponents[1])),
+            ],
           ),
           Expanded(child: Center(child: piles)),
         ],
@@ -377,15 +440,31 @@ class _GameplayScreenState extends State<GameplayScreen>
     // 4-player layout: opponents[0] left, opponents[1] top-center, opponents[2] right
     return Column(
       children: [
+        if (isPortrait) const SizedBox(height: 4),
         seatFor(opponents[1]),
         Expanded(
-          child: Row(
-            children: [
-              seatFor(opponents[0]),
-              Expanded(child: Center(child: piles)),
-              seatFor(opponents[2]),
-            ],
-          ),
+          child: isPortrait
+              ? Column(
+                  mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                  children: [
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Flexible(child: seatFor(opponents[0], vertical: true)),
+                        const SizedBox(width: 6),
+                        Flexible(child: seatFor(opponents[2], vertical: true)),
+                      ],
+                    ),
+                    Expanded(child: Center(child: piles)),
+                  ],
+                )
+              : Row(
+                  children: [
+                    seatFor(opponents[0]),
+                    Expanded(child: Center(child: piles)),
+                    seatFor(opponents[2]),
+                  ],
+                ),
         ),
       ],
     );
@@ -473,7 +552,7 @@ class _GameplayScreenState extends State<GameplayScreen>
                 Flexible(
                   child: Text(
                     isMyTurn
-                        ? 'Your Turn • Tap card to select, tap again or swipe up to play'
+                        ? 'Your Turn • Tap a highlighted card to play'
                         : '${snap.playerSummaryById(snap.currentPlayerId ?? '')?.name ?? 'CPU'} thinking...',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
@@ -615,6 +694,7 @@ class _GameplayScreenState extends State<GameplayScreen>
         return [
           NormalDrawDecisionOverlay(
             drawnCard: drawnCard,
+            allowKeep: !_session.isClassicMode,
             onPlayDrawnCard: _session.playNewlyDrawnCard,
             onKeepDrawnCard: _session.keepNewlyDrawnCard,
           ),
@@ -647,6 +727,7 @@ class _GameplayScreenState extends State<GameplayScreen>
         ];
 
       case GamePhase.awaitingPlayerAction:
+      case GamePhase.roundComplete:
       case GamePhase.gameComplete:
         return const [];
     }
@@ -706,6 +787,92 @@ class _GameplayScreenState extends State<GameplayScreen>
                 ],
               ),
             ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _PulsingUnoButton extends StatefulWidget {
+  const _PulsingUnoButton({
+    required this.animationsEnabled,
+    required this.onPressed,
+  });
+
+  final bool animationsEnabled;
+  final VoidCallback onPressed;
+
+  @override
+  State<_PulsingUnoButton> createState() => _PulsingUnoButtonState();
+}
+
+class _PulsingUnoButtonState extends State<_PulsingUnoButton>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 1400),
+    );
+    if (widget.animationsEnabled) {
+      _controller.forward(from: 0.0);
+    }
+  }
+
+  @override
+  void didUpdateWidget(covariant _PulsingUnoButton oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.animationsEnabled &&
+        !oldWidget.animationsEnabled &&
+        !_controller.isAnimating) {
+      _controller.forward(from: 0.0);
+    } else if (!widget.animationsEnabled && _controller.isAnimating) {
+      _controller.stop();
+      _controller.value = 0.0;
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedBuilder(
+      animation: _controller,
+      builder: (context, child) {
+        final wave = widget.animationsEnabled
+            ? (1.0 - (2 * (_controller.value * 3 % 1.0) - 1.0).abs())
+            : 0.0;
+        final scale = widget.animationsEnabled ? 1.0 + wave * 0.08 : 1.0;
+        return Transform.scale(scale: scale, child: child);
+      },
+      child: ElevatedButton.icon(
+        key: const ValueKey('uno_declare_button'),
+        onPressed: widget.onPressed,
+        style: ElevatedButton.styleFrom(
+          backgroundColor: UnoXTheme.cardRed,
+          foregroundColor: Colors.white,
+          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(28),
+            side: const BorderSide(color: UnoXTheme.accentGold, width: 2.0),
+          ),
+          elevation: 10,
+        ),
+        icon: const Icon(Icons.campaign_rounded),
+        label: const Text(
+          'UNO!',
+          style: TextStyle(
+            fontSize: 16,
+            fontWeight: FontWeight.w900,
+            letterSpacing: 1.0,
           ),
         ),
       ),

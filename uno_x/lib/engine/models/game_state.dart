@@ -132,6 +132,7 @@ class GameState {
     if (pid == null) return null;
     switch (phase) {
       case GamePhase.awaitingPlayerAction:
+      case GamePhase.roundComplete:
       case GamePhase.gameComplete:
         return null;
       case GamePhase.awaitingWildColour:

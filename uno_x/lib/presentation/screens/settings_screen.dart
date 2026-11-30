@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../settings/app_settings.dart';
 import '../settings/settings_controller.dart';
+import '../theme/table_backdrop.dart';
 import '../theme/uno_x_theme.dart';
 
 /// Settings screen managing persisted local toggles (music, SFX, vibration,
@@ -27,7 +28,9 @@ class SettingsScreen extends StatelessWidget {
             elevation: 0,
             title: const Text('Settings'),
           ),
-          body: SafeArea(
+          body: TableBackdrop(
+            tableTheme: s.tableTheme,
+            child: SafeArea(
             child: ListView(
               padding: const EdgeInsets.fromLTRB(24, 8, 24, 24),
               children: [
@@ -38,22 +41,66 @@ class SettingsScreen extends StatelessWidget {
                       SwitchListTile(
                         key: const ValueKey('settings_music_switch'),
                         title: const Text('Background Music'),
-                        subtitle: const Text(
-                          'Toggle table music (placeholder hook ready for audio assets)',
+                        subtitle: Text(
+                          s.musicEnabled
+                              ? 'Lounge music loop (${(s.musicVolume * 100).round()}%)'
+                              : 'Muted',
                         ),
                         value: s.musicEnabled,
                         onChanged: controller.setMusicEnabled,
                       ),
+                      if (s.musicEnabled)
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                          child: Row(
+                            children: [
+                              const Icon(
+                                Icons.music_note_rounded,
+                                size: 18,
+                                color: UnoXTheme.textSecondary,
+                              ),
+                              Expanded(
+                                child: Slider(
+                                  key: const ValueKey('settings_music_slider'),
+                                  value: s.musicVolume,
+                                  onChanged: controller.setMusicVolume,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
                       const Divider(height: 1, color: Colors.white12),
                       SwitchListTile(
                         key: const ValueKey('settings_sfx_switch'),
                         title: const Text('Sound Effects'),
-                        subtitle: const Text(
-                          'Tactile card & action sound cues',
+                        subtitle: Text(
+                          s.sfxEnabled
+                              ? 'Card, action, & UNO cues (${(s.sfxVolume * 100).round()}%)'
+                              : 'Muted',
                         ),
                         value: s.sfxEnabled,
                         onChanged: controller.setSfxEnabled,
                       ),
+                      if (s.sfxEnabled)
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                          child: Row(
+                            children: [
+                              const Icon(
+                                Icons.volume_up_rounded,
+                                size: 18,
+                                color: UnoXTheme.textSecondary,
+                              ),
+                              Expanded(
+                                child: Slider(
+                                  key: const ValueKey('settings_sfx_slider'),
+                                  value: s.sfxVolume,
+                                  onChanged: controller.setSfxVolume,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
                       const Divider(height: 1, color: Colors.white12),
                       SwitchListTile(
                         key: const ValueKey('settings_vibration_switch'),
@@ -113,6 +160,7 @@ class SettingsScreen extends StatelessWidget {
                   ),
                 ),
               ],
+            ),
             ),
           ),
         );

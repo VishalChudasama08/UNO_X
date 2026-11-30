@@ -22,11 +22,15 @@ import '../engine/test_helpers.dart';
 class _RecordingFeedbackService implements FeedbackService {
   int invalidCount = 0;
   @override
+  void dispose() {}
+  @override
   void onPauseLifecycle() {}
   @override
   void onResumeLifecycle() {}
   @override
   void onUserGesture() {}
+  @override
+  void playButtonClick() {}
   @override
   void playCardDrawn() {}
   @override
@@ -34,10 +38,20 @@ class _RecordingFeedbackService implements FeedbackService {
   @override
   void playCardSelect() {}
   @override
+  void playColorChanged() {}
+  @override
   void playInvalidAction() {
     invalidCount++;
   }
 
+  @override
+  void playMatchResult() {}
+  @override
+  void playReverseDirection() {}
+  @override
+  void playRoundWin() {}
+  @override
+  void playShuffle() {}
   @override
   void playSpecialAction() {}
   @override
@@ -299,8 +313,6 @@ void main() {
         await tester.pump();
 
         final skipAll = session.snapshot.viewerHand.first;
-        await tester.tap(find.byKey(ValueKey('hand_card_${skipAll.id}')));
-        await tester.pump();
         await tester.tap(find.byKey(ValueKey('hand_card_${skipAll.id}')));
         await tester.pump(const Duration(milliseconds: 50));
 

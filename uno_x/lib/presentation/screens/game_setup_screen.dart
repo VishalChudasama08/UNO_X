@@ -2,8 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../cpu/uno_x_cpu.dart';
+import '../../engine/uno_x_engine.dart';
 import '../controllers/match_setup_config.dart';
 import '../settings/app_settings.dart';
+import '../theme/table_backdrop.dart';
 import '../theme/uno_x_theme.dart';
 
 /// Combined Game Setup & CPU Setup screen:
@@ -28,6 +30,8 @@ class GameSetupScreen extends StatefulWidget {
 }
 
 class _GameSetupScreenState extends State<GameSetupScreen> {
+  late GameMode _gameMode;
+  late int _classicGoalPoints;
   late int _totalPlayers;
   late CpuSetupModeChoice _cpuMode;
   late Map<String, CpuDifficulty> _manualDifficulties;
@@ -38,6 +42,8 @@ class _GameSetupScreenState extends State<GameSetupScreen> {
   @override
   void initState() {
     super.initState();
+    _gameMode = widget.initialConfig.mode;
+    _classicGoalPoints = widget.initialConfig.classicGoalPoints;
     _totalPlayers = widget.initialConfig.totalPlayers;
     _cpuMode = widget.initialConfig.cpuSetupMode;
     _manualDifficulties = Map<String, CpuDifficulty>.from(
@@ -81,6 +87,9 @@ class _GameSetupScreenState extends State<GameSetupScreen> {
     }
 
     return MatchSetupConfig(
+      modeConfig: _gameMode == GameMode.classic
+          ? GameModeConfig.classic(goalPoints: _classicGoalPoints)
+          : const GameModeConfig.unoX(),
       totalPlayers: _totalPlayers,
       cpuSetupMode: _cpuMode,
       manualDifficulties: _manualDifficulties,
@@ -129,42 +138,379 @@ class _GameSetupScreenState extends State<GameSetupScreen> {
         elevation: 0,
         title: const Text('Match & CPU Setup'),
       ),
-      body: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(20, 4, 20, 14),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              // Left column: Player count & Assignment Mode
-              Expanded(
-                flex: 5,
-                child: SingleChildScrollView(
-                  child: Container(
-                    padding: const EdgeInsets.all(14),
-                    decoration: BoxDecoration(
-                      color: panel,
-                      borderRadius: BorderRadius.circular(16),
-                      border: Border.all(color: Colors.white12),
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
+      body: TableBackdrop(
+        tableTheme: widget.tableTheme,
+        child: SafeArea(
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              if (constraints.maxWidth < 600) {
+                return _buildPortraitLayout(
+                  panel: panel,
+                  config: config,
+                  validationError: validationError,
+                );
+              }
+              return _buildLandscapeLayout(
+                panel: panel,
+                config: config,
+                validationError: validationError,
+              );
+            },
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildPortraitLayout({
+    required Color panel,
+    required MatchSetupConfig? config,
+    required String? validationError,
+  }) {
+    Widget panelCard({required Widget child}) => Container(
+      margin: const EdgeInsets.only(bottom: 12),
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: panel.withValues(alpha: 0.92),
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(
+          color: UnoXTheme.panelBorderLight.withValues(alpha: 0.42),
+          width: 1.4,
+        ),
+      ),
+      child: child,
+    );
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Expanded(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(16, 6, 16, 8),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                panelCard(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text(
+                        'Game Mode',
+                        style: TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w800,
+                          color: UnoXTheme.accentGold,
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: _ModeChoiceCard(
+                              cardKey: const ValueKey('mode_classic_chip'),
+                              title: 'Classic UNO',
+                              subtitle: '108 cards • Point goal',
+                              selected: _gameMode == GameMode.classic,
+                              onTap: () =>
+                                  setState(() => _gameMode = GameMode.classic),
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: _ModeChoiceCard(
+                              cardKey: const ValueKey('mode_unox_chip'),
+                              title: 'UNO X Custom',
+                              subtitle: '116 cards • +2 Stack',
+                              selected: _gameMode == GameMode.unoX,
+                              onTap: () =>
+                                  setState(() => _gameMode = GameMode.unoX),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 8),
+                      Text(
+                        _gameMode.tagline,
+                        style: const TextStyle(
+                          fontSize: 11.5,
+                          color: UnoXTheme.textSecondary,
+                        ),
+                      ),
+                      if (_gameMode == GameMode.classic) ...[
+                        const SizedBox(height: 12),
                         const Text(
-                          'Players (You + CPUs)',
+                          'Target Score (Classic)',
                           style: TextStyle(
-                            fontSize: 14,
+                            fontSize: 13,
                             fontWeight: FontWeight.w800,
                             color: UnoXTheme.accentGold,
                           ),
                         ),
-                        const SizedBox(height: 8),
+                        const SizedBox(height: 6),
                         Wrap(
-                          spacing: 8,
-                          runSpacing: 8,
+                          spacing: 6,
+                          runSpacing: 6,
+                          children: [
+                            for (final pts
+                                in GameModeConfig.allowedClassicGoalPoints)
+                              ChoiceChip(
+                                key: ValueKey('classic_goal_$pts'),
+                                label: Text('$pts pts'),
+                                selected: _classicGoalPoints == pts,
+                                onSelected: (_) =>
+                                    setState(() => _classicGoalPoints = pts),
+                              ),
+                          ],
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+                panelCard(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text(
+                        'Players (You + CPUs)',
+                        style: TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w800,
+                          color: UnoXTheme.accentGold,
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: [
+                          for (final count in [2, 3, 4])
+                            ChoiceChip(
+                              key: ValueKey('player_count_$count'),
+                              label: Text(
+                                '$count Players (${count - 1} CPU${count - 1 == 1 ? '' : 's'})',
+                              ),
+                              selected: _totalPlayers == count,
+                              onSelected: (_) =>
+                                  setState(() => _totalPlayers = count),
+                            ),
+                        ],
+                      ),
+                      const SizedBox(height: 12),
+                      const Text(
+                        'CPU Difficulty Mode',
+                        style: TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w800,
+                          color: UnoXTheme.accentGold,
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: [
+                          ChoiceChip(
+                            key: const ValueKey('cpu_mode_manual'),
+                            label: const Text('Manual'),
+                            selected: _cpuMode == CpuSetupModeChoice.manual,
+                            onSelected: (_) => setState(
+                              () => _cpuMode = CpuSetupModeChoice.manual,
+                            ),
+                          ),
+                          ChoiceChip(
+                            key: const ValueKey('cpu_mode_balanced'),
+                            label: const Text('Balanced Random'),
+                            selected:
+                                _cpuMode == CpuSetupModeChoice.balancedRandom,
+                            onSelected: (_) => setState(
+                              () =>
+                                  _cpuMode = CpuSetupModeChoice.balancedRandom,
+                            ),
+                          ),
+                          ChoiceChip(
+                            key: const ValueKey('cpu_mode_custom'),
+                            label: const Text('Custom %'),
+                            selected:
+                                _cpuMode ==
+                                CpuSetupModeChoice.customDistribution,
+                            onSelected: (_) => setState(
+                              () => _cpuMode =
+                                  CpuSetupModeChoice.customDistribution,
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 12),
+                      _buildModeDetails(),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 4, 16, 14),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (validationError != null) ...[
+                Text(
+                  validationError,
+                  key: const ValueKey('custom_dist_error_text'),
+                  style: const TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                    color: Color(0xFFFF8A80),
+                  ),
+                ),
+                const SizedBox(height: 6),
+              ],
+              ElevatedButton.icon(
+                key: const ValueKey('start_match_button'),
+                onPressed: config != null
+                    ? () => widget.onStartMatch(config)
+                    : null,
+                icon: const Icon(Icons.play_arrow_rounded),
+                label: const Text(
+                  'Start Match',
+                  style: TextStyle(fontSize: 16),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildLandscapeLayout({
+    required Color panel,
+    required MatchSetupConfig? config,
+    required String? validationError,
+  }) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 2, 16, 10),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+              // Compact Mode & Classic Target Score strip (fits within 844x390
+              // without horizontal overflow or pushing left-column chips offscreen)
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                margin: const EdgeInsets.only(bottom: 6),
+                decoration: BoxDecoration(
+                  color: panel,
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: Colors.white12),
+                ),
+                child: Wrap(
+                  spacing: 6,
+                  runSpacing: 4,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    const Text(
+                      'Mode:',
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w800,
+                        color: UnoXTheme.accentGold,
+                      ),
+                    ),
+                    ChoiceChip(
+                      key: const ValueKey('mode_classic_chip'),
+                      label: const Text('Classic UNO', style: TextStyle(fontSize: 12)),
+                      labelPadding: const EdgeInsets.symmetric(horizontal: 6),
+                      materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      visualDensity: VisualDensity.compact,
+                      selected: _gameMode == GameMode.classic,
+                      onSelected: (_) =>
+                          setState(() => _gameMode = GameMode.classic),
+                    ),
+                    ChoiceChip(
+                      key: const ValueKey('mode_unox_chip'),
+                      label: const Text('UNO X Custom', style: TextStyle(fontSize: 12)),
+                      labelPadding: const EdgeInsets.symmetric(horizontal: 6),
+                      materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      visualDensity: VisualDensity.compact,
+                      selected: _gameMode == GameMode.unoX,
+                      onSelected: (_) =>
+                          setState(() => _gameMode = GameMode.unoX),
+                    ),
+                    if (_gameMode == GameMode.classic) ...[
+                      const SizedBox(width: 8),
+                      const Text(
+                        'Goal:',
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w800,
+                          color: UnoXTheme.accentGold,
+                        ),
+                      ),
+                      for (final pts
+                          in GameModeConfig.allowedClassicGoalPoints)
+                        ChoiceChip(
+                          key: ValueKey('classic_goal_$pts'),
+                          label: Text('$pts', style: const TextStyle(fontSize: 11.5)),
+                          labelPadding: const EdgeInsets.symmetric(horizontal: 6),
+                          materialTapTargetSize:
+                              MaterialTapTargetSize.shrinkWrap,
+                          visualDensity: VisualDensity.compact,
+                          selected: _classicGoalPoints == pts,
+                          onSelected: (_) =>
+                              setState(() => _classicGoalPoints = pts),
+                        ),
+                    ] else
+                      Padding(
+                        padding: const EdgeInsets.only(left: 6),
+                        child: Text(
+                          _gameMode.tagline,
+                          style: const TextStyle(
+                            fontSize: 11,
+                            color: UnoXTheme.textSecondary,
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+              Expanded(
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    // Left column: Player count & Assignment Mode
+                    Expanded(
+                      flex: 5,
+                      child: SingleChildScrollView(
+                        child: Container(
+                          padding: const EdgeInsets.all(11),
+                          decoration: BoxDecoration(
+                            color: panel,
+                            borderRadius: BorderRadius.circular(16),
+                            border: Border.all(color: Colors.white12),
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              const Text(
+                                'Players (You + CPUs)',
+                                style: TextStyle(
+                                  fontSize: 13.5,
+                                  fontWeight: FontWeight.w800,
+                                  color: UnoXTheme.accentGold,
+                                ),
+                              ),
+                        const SizedBox(height: 6),
+                        Wrap(
+                          spacing: 6,
+                          runSpacing: 6,
                           children: [
                             for (final count in [2, 3, 4])
                               ChoiceChip(
                                 key: ValueKey('player_count_$count'),
+                                materialTapTargetSize:
+                                    MaterialTapTargetSize.shrinkWrap,
+                                visualDensity: VisualDensity.compact,
                                 label: Text(
                                   '$count Players (${count - 1} CPU${count - 1 == 1 ? '' : 's'})',
                                 ),
@@ -174,22 +520,25 @@ class _GameSetupScreenState extends State<GameSetupScreen> {
                               ),
                           ],
                         ),
-                        const SizedBox(height: 14),
+                        const SizedBox(height: 10),
                         const Text(
                           'CPU Difficulty Mode',
                           style: TextStyle(
-                            fontSize: 14,
+                            fontSize: 13.5,
                             fontWeight: FontWeight.w800,
                             color: UnoXTheme.accentGold,
                           ),
                         ),
-                        const SizedBox(height: 8),
+                        const SizedBox(height: 6),
                         Wrap(
-                          spacing: 8,
-                          runSpacing: 8,
+                          spacing: 6,
+                          runSpacing: 6,
                           children: [
                             ChoiceChip(
                               key: const ValueKey('cpu_mode_manual'),
+                              materialTapTargetSize:
+                                  MaterialTapTargetSize.shrinkWrap,
+                              visualDensity: VisualDensity.compact,
                               label: const Text('Manual'),
                               selected: _cpuMode == CpuSetupModeChoice.manual,
                               onSelected: (_) => setState(
@@ -282,8 +631,9 @@ class _GameSetupScreenState extends State<GameSetupScreen> {
             ],
           ),
         ),
-      ),
-    );
+            ],
+          ),
+        );
   }
 
   Widget _buildModeDetails() {
@@ -474,6 +824,78 @@ class _PercentField extends StatelessWidget {
         labelText: label,
         isDense: true,
         border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+      ),
+    );
+  }
+}
+
+class _ModeChoiceCard extends StatelessWidget {
+  const _ModeChoiceCard({
+    required this.cardKey,
+    required this.title,
+    required this.subtitle,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final Key cardKey;
+  final String title;
+  final String subtitle;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      key: cardKey,
+      onTap: onTap,
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 160),
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+        decoration: BoxDecoration(
+          color: selected
+              ? UnoXTheme.accentGold.withValues(alpha: 0.22)
+              : Colors.black.withValues(alpha: 0.26),
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(
+            color: selected ? UnoXTheme.accentGold : Colors.white24,
+            width: selected ? 2.0 : 1.1,
+          ),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    title,
+                    style: TextStyle(
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w900,
+                      color: selected ? UnoXTheme.accentGold : Colors.white,
+                    ),
+                  ),
+                ),
+                if (selected)
+                  const Icon(
+                    Icons.check_circle_rounded,
+                    size: 16,
+                    color: UnoXTheme.accentGold,
+                  ),
+              ],
+            ),
+            const SizedBox(height: 3),
+            Text(
+              subtitle,
+              style: const TextStyle(
+                fontSize: 11,
+                color: UnoXTheme.textSecondary,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

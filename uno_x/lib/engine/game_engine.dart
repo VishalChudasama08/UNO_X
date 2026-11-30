@@ -8,6 +8,8 @@ import 'actions/action_result.dart';
 import 'actions/game_action.dart';
 import 'deck/deck_builder.dart';
 import 'events/game_event.dart';
+import 'mode/game_mode.dart';
+import 'mode/session_engine.dart';
 import 'models/card_colour.dart';
 import 'models/card_type.dart';
 import 'models/game_config.dart';
@@ -26,7 +28,7 @@ import 'rules/turn_manager.dart';
 /// Owns all deck setup, matching rules, turn rotation, +2/+4 penalties,
 /// Skip/Reverse/Skip Everyone effects, UNO declaration timing, finishing order,
 /// and draw-pile recycling.
-class UnoGameEngine {
+class UnoGameEngine implements UnoSessionEngine {
   UnoGameEngine._(
     this._state,
     List<GameEvent> initialEvents,
@@ -197,50 +199,85 @@ class UnoGameEngine {
       StreamController<GameEvent>.broadcast();
 
   /// Current immutable game-state snapshot.
+  @override
   GameState get state => _state;
 
   /// Monotonically incremented revision of [state].
+  @override
   int get stateRevision => _state.stateRevision;
 
   /// Unmodifiable ordered log of all events emitted since engine creation.
+  @override
   List<GameEvent> get eventHistory =>
       List<GameEvent>.unmodifiable(_eventHistory);
 
   /// Broadcast stream of domain events emitted by the engine.
+  @override
   Stream<GameEvent> get events => _eventController.stream;
 
   /// Current active player, or `null` if the match has ended.
+  @override
   Player? get currentPlayer => _state.currentPlayer;
 
   /// Stable ID of the current player, or `null` if the match has ended.
+  @override
   String? get currentPlayerId => _state.currentPlayerId;
 
   /// Ordered list of finished player IDs (`1st`, `2nd`, ...).
+  @override
   List<String> get finishedPlayerIds => _state.finishedOrder;
 
   /// Ordered list of finished [Player] snapshots.
+  @override
   List<Player> get finishedPlayers => _state.finishedPlayers;
 
+  @override
+  GameMode get mode => GameMode.unoX;
+
+  @override
+  bool get supportsPointScoring => false;
+
+  @override
+  int? get classicGoalPoints => null;
+
+  @override
+  int get roundNumber => 1;
+
+  @override
+  bool get isRoundComplete => false;
+
+  @override
+  Map<String, int> get cumulativeScoresByPlayerId => const {};
+
+  @override
+  ClassicRoundSummary? get lastRoundSummary => null;
+
   /// Whether the match has finished.
+  @override
   bool get isGameComplete => _state.isGameComplete;
 
   /// Whether the human player has finished.
+  @override
   bool get isHumanFinished => _state.isHumanFinished;
 
   /// Whether the human has finished while CPUs continue playing.
+  @override
   bool get isSpectatorEligible => _state.isSpectatorEligible;
 
   /// Returns a safe snapshot scoped to [playerId], hiding opponents' hands.
+  @override
   PlayerPerspectiveSnapshot snapshotForPlayer(String playerId) =>
       _state.toPerspectiveSnapshot(playerId);
 
   /// Returns a safe snapshot scoped to the human player, or `null` if none.
+  @override
   PlayerPerspectiveSnapshot? humanSnapshot() {
     final human = _state.humanPlayer;
     return human == null ? null : _state.toPerspectiveSnapshot(human.id);
   }
 
   /// Returns all legal typed actions currently available to [currentPlayerId].
+  @override
   List<GameAction> legalActionsForCurrentPlayer() {
     final pid = _state.currentPlayerId;
     if (pid == null || _state.isGameComplete) {
@@ -253,6 +290,7 @@ class UnoGameEngine {
   ///
   /// Includes [DeclareUnoAction] whenever [playerId] has an open UNO window at
   /// the current clock timestamp, even if another player's turn has started.
+  @override
   List<GameAction> legalActionsForPlayer(String playerId) {
     final player = _state.playerById(playerId);
     if (player == null) return const [];
@@ -305,6 +343,7 @@ class UnoGameEngine {
           actions.add(PlayLastChancePlusTwoAction(playerId: playerId));
           actions.add(KeepLastChancePlusTwoAndAcceptAction(playerId: playerId));
 
+        case GamePhase.roundComplete:
         case GamePhase.gameComplete:
           break;
       }
@@ -324,17 +363,27 @@ class UnoGameEngine {
   }
 
   /// Convenience wrapper for [ChooseWildColourAction].
+  @override
   ActionResult chooseWildColour(String playerId, CardColour colour) =>
       submitAction(ChooseWildColourAction(playerId: playerId, colour: colour));
 
   /// Convenience wrapper for [DeclareUnoAction].
+  @override
   ActionResult declareUno(String playerId) =>
       submitAction(DeclareUnoAction(playerId: playerId));
+
+  @override
+  ActionResult startNextRound() => ActionResult.rejected(
+    state: _state,
+    errorCode: ActionErrorCode.invalidPhaseForAction,
+    message: 'UNO-X mode uses single-match ranking and has no multi-round flow.',
+  );
 
   /// Evaluates whether an open UNO declaration window has timed out at
   /// `clock.now()`.
   ///
   /// Idempotent: once resolved or cleared, subsequent calls return `[]`.
+  @override
   List<GameEvent> checkUnoTimeout() {
     final window = _state.unoWindow;
     if (window == null) return const [];
@@ -412,6 +461,7 @@ class UnoGameEngine {
   /// Illegal or stale actions are rejected cleanly without mutating state.
   /// When [expectedRevision] is supplied, rejects the action with
   /// [ActionErrorCode.staleGameRevision] if [stateRevision] has moved.
+  @override
   ActionResult submitAction(GameAction action, {int? expectedRevision}) {
     if (_isSubmitting) {
       return ActionResult.rejected(
@@ -521,6 +571,7 @@ class UnoGameEngine {
   }
 
   /// Releases stream resources when the engine is no longer needed.
+  @override
   Future<void> dispose() => _eventController.close();
 
   // ---------------------------------------------------------------------------

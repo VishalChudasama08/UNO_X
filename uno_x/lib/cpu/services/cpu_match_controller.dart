@@ -24,7 +24,7 @@ class CpuStepResult {
 /// - Every proposed action is validated and executed solely by [engine].
 class CpuMatchController {
   CpuMatchController({
-    required UnoGameEngine engine,
+    required UnoSessionEngine engine,
     required CpuMatchAssignments assignments,
     CpuDecisionService? decisionService,
     Map<CpuDifficulty, CpuStrategyProfile>? profileOverrides,
@@ -93,7 +93,7 @@ class CpuMatchController {
     );
   }
 
-  final UnoGameEngine engine;
+  final UnoSessionEngine engine;
   final CpuMatchAssignments _assignments;
   final CpuDecisionService _decisionService;
   final Map<CpuDifficulty, CpuStrategyProfile> _profileOverrides;
@@ -105,14 +105,14 @@ class CpuMatchController {
 
   /// Whether the match is active and a CPU currently owns the next decision.
   bool get isCpuTurnPending {
-    if (engine.isGameComplete) return false;
+    if (engine.isGameComplete || engine.isRoundComplete) return false;
     final current = engine.currentPlayer;
     return current != null && current.kind == PlayerKind.cpu;
   }
 
   /// Whether the match is active and the human player owns the next decision.
   bool get isHumanTurnPending {
-    if (engine.isGameComplete) return false;
+    if (engine.isGameComplete || engine.isRoundComplete) return false;
     final current = engine.currentPlayer;
     return current != null && current.kind == PlayerKind.human;
   }

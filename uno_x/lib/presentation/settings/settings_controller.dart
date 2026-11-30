@@ -31,8 +31,14 @@ class SettingsController extends ChangeNotifier {
   Future<void> setMusicEnabled(bool value) =>
       updateSettings(_settings.copyWith(musicEnabled: value));
 
+  Future<void> setMusicVolume(double value) =>
+      updateSettings(_settings.copyWith(musicVolume: value));
+
   Future<void> setSfxEnabled(bool value) =>
       updateSettings(_settings.copyWith(sfxEnabled: value));
+
+  Future<void> setSfxVolume(double value) =>
+      updateSettings(_settings.copyWith(sfxVolume: value));
 
   Future<void> setVibrationEnabled(bool value) =>
       updateSettings(_settings.copyWith(vibrationEnabled: value));

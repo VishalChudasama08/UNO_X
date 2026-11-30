@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../engine/uno_x_engine.dart';
 import '../settings/app_settings.dart';
+import '../theme/table_backdrop.dart';
 import '../theme/uno_x_theme.dart';
 
 /// Final results screen showing finishing positions (no points), player
@@ -15,6 +16,9 @@ class ResultsScreen extends StatelessWidget {
     required this.finishedOrder,
     required this.onPlayAgain,
     required this.onMainMenu,
+    this.gameMode = GameMode.unoX,
+    this.cumulativeScores = const {},
+    this.classicGoalPoints,
   });
 
   final AppTableTheme tableTheme;
@@ -22,12 +26,13 @@ class ResultsScreen extends StatelessWidget {
   final List<String> finishedOrder;
   final VoidCallback onPlayAgain;
   final VoidCallback onMainMenu;
+  final GameMode gameMode;
+  final Map<String, int> cumulativeScores;
+  final int? classicGoalPoints;
 
   @override
   Widget build(BuildContext context) {
-    final bg = UnoXTheme.tableBackground(tableTheme);
     final panel = UnoXTheme.surfacePanel(tableTheme);
-    final glow = UnoXTheme.tableCenterGlow(tableTheme);
 
     final ranked = <PlayerSummary>[
       for (final id in finishedOrder) ...players.where((p) => p.id == id),
@@ -47,14 +52,8 @@ class ResultsScreen extends StatelessWidget {
         if (!didPop) onMainMenu();
       },
       child: Scaffold(
-        body: Container(
-          decoration: BoxDecoration(
-            gradient: RadialGradient(
-              center: Alignment.center,
-              radius: 1.1,
-              colors: [glow, bg],
-            ),
-          ),
+        body: TableBackdrop(
+          tableTheme: tableTheme,
           child: SafeArea(
             child: Center(
               child: SingleChildScrollView(
@@ -69,7 +68,9 @@ class ResultsScreen extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       Text(
-                        'Match Results',
+                        gameMode == GameMode.classic
+                            ? 'Classic Match Results'
+                            : 'Match Results',
                         textAlign: TextAlign.center,
                         style: Theme.of(context).textTheme.headlineMedium
                             ?.copyWith(
@@ -77,6 +78,19 @@ class ResultsScreen extends StatelessWidget {
                               color: UnoXTheme.accentGold,
                             ),
                       ),
+                      if (gameMode == GameMode.classic &&
+                          classicGoalPoints != null) ...[
+                        const SizedBox(height: 4),
+                        Text(
+                          'Target Score: $classicGoalPoints pts',
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(
+                            fontSize: 12.5,
+                            color: UnoXTheme.textSecondary,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ],
                       const SizedBox(height: 14),
                       for (var i = 0; i < ranked.length; i++)
                         Container(
@@ -125,7 +139,9 @@ class ResultsScreen extends StatelessWidget {
                                 ),
                               ),
                               Text(
-                                rankLabel(i),
+                                gameMode == GameMode.classic
+                                    ? '${cumulativeScores[ranked[i].id] ?? 0} pts • ${rankLabel(i)}'
+                                    : rankLabel(i),
                                 style: TextStyle(
                                   fontSize: 12.5,
                                   fontWeight: FontWeight.w700,

@@ -16,6 +16,11 @@
 - **Stage 3 (Flutter UI/UX & Gameplay Presentation):** **COMPLETE & VERIFIED**
 - **Stage 4 (Integration Hardening, QA, Performance & Accessibility):** **COMPLETE & VERIFIED**
 - **Stage 5 (Final Android Release, Signing, Verification & Delivery):** **COMPLETE & VERIFIED**
+- **Redesign & Dual Game Modes Update (Phases A–G):** **COMPLETE & VERIFIED**
+  - **Classic Mode Engine (`ClassicGameEngine`):** Exact 108-card Classic deck, Q1 opening discard rules (`Skip`/`Reverse`/`+2`/`Wild`, excluding `Wild +4`), Q2 `Wild +4` anytime, Q3 draw-only-if-no-playable + forced play of drawn playable card, Q4 `2000 ms` UNO window (`+2` penalty), Candidate A cumulative scoring (`100–500` target).
+  - **UNO-X Custom Mode (`UnoGameEngine`):** 100% preserved (`116` cards, `8` `Skip Everyone`, flexible `+2` stacking + Last-Chance Draw, ranking 1st–4th, Spectator Mode, `2500 ms` UNO window).
+  - **Portrait-First Flutter-Native Redesign:** Royal Cobalt geometric diamond backdrop (`TableBackdrop`), dynamic `CustomPainter` vector cards (`UnoCardWidget`), adaptive portrait + landscape arena (`GameplayScreen`, `CenterTablePiles` 4-quadrant colour ring, `PlayerSeatWidget`), single-tap reference controls, finite/reduced-motion-safe animations (`ActionEffectBanner`, card landing snap + ripple, pulsing `UNO!`), and offline synthesized `.wav` SFX + lounge music (`audioplayers`).
+  - **Portrait Orientation Lock:** `portrait` in `AndroidManifest.xml`, `DeviceOrientation.portraitUp` in `main.dart` / `uno_x_app.dart`.
 
 ## 3. Environment, Identity & Signing State
 - **Flutter / Dart / DevTools:** `3.47.7` (`stable`) / `3.13.5` / `2.60.0`
@@ -28,9 +33,9 @@
 - **Physical Verification Target:** `RMX2001` (`VG45XKGMSKXSZTDI`, `android-arm64`, Android `11` API `30`) — fresh release install `Success`, offline smoke test (Wi-Fi/data off during match + CPU turns + Pause + `am force-stop` Emerald Felt persistence + `919 ms` cold launch, zero Flutter/Dart `logcat` errors).
 
 ## 4. Final Automated Verification Summary
-- **`flutter analyze`:** `No issues found! (ran in 2.5s)`
-- **`flutter test`:** `00:17 +91: All tests passed!` (`91` passed, `0` failed, `0` skipped)
-- **Line Coverage (Stage 4 suite):** `88.3%` (`3842/4351` lines)
+- **`flutter analyze`:** `No issues found! (ran in 7.3s)`
+- **`flutter test`:** `00:26 +107: All tests passed!` (`107` passed, `0` failed, `0` skipped — `91` baseline + `16` Classic rules, dual-mode isolation, mode/portrait selection, and audio/settings tests)
+- **Physical Device Verification (`RMX2001` / `VG45XKGMSKXSZTDI`, Android 11 API 30):** Iterative debug builds deployed and inspected via ADB (`flutter build apk --debug`, `adb install -r`, live screenshots across Welcome, Main Menu, Match & CPU Setup for Classic & UNO-X, 4-player Classic Portrait table, Settings sliders, UNO-X Custom table, zero `Flutter`/`AndroidRuntime`/`AudioPlayers` errors, and active `audioplayers` Android `AUDIOFOCUS_GAIN` verified via `dumpsys audio`).
 
 ## 5. Ongoing Maintenance / Future Feature Updates
 UNO X is structured cleanly across `lib/engine/`, `lib/cpu/`, and `lib/presentation/`. To release future updates cleanly:

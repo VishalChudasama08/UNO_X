@@ -295,3 +295,31 @@ final class GameFinished extends GameEvent {
 
   final List<String> finishingOrder;
 }
+
+final class ClassicRoundFinished extends GameEvent {
+  const ClassicRoundFinished({
+    required this.roundNumber,
+    required this.winnerId,
+    required this.pointsAwarded,
+    required this.cumulativeScoresByPlayerId,
+    required this.targetScoreReached,
+  });
+
+  final int roundNumber;
+  final String winnerId;
+  final int pointsAwarded;
+  final Map<String, int> cumulativeScoresByPlayerId;
+  final bool targetScoreReached;
+}
+
+final class ClassicRoundStarted extends GameEvent {
+  const ClassicRoundStarted({
+    required this.roundNumber,
+    required this.openingCardId,
+    required this.startingPlayerId,
+  });
+
+  final int roundNumber;
+  final String openingCardId;
+  final String startingPlayerId;
+}

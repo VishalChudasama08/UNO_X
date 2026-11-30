@@ -110,6 +110,7 @@ class CpuStrategyEngine {
           },
         );
 
+      case GamePhase.roundComplete:
       case GamePhase.gameComplete:
         throw StateError('Cannot decide action when game is already complete.');
     }

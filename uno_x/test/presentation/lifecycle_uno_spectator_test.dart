@@ -86,8 +86,6 @@ void main() {
         final card = session.snapshot.viewerHand.first;
         await tester.tap(find.byKey(ValueKey('hand_card_${card.id}')));
         await tester.pump();
-        await tester.tap(find.byKey(ValueKey('hand_card_${card.id}')));
-        await tester.pump();
 
         expect(
           find.byKey(const ValueKey('uno_declare_button')),
@@ -212,8 +210,6 @@ void main() {
 
         // Human plays final Red 1 -> SpectatorChoiceOverlay appears
         final finalCard = session.snapshot.viewerHand.single;
-        await tester.tap(find.byKey(ValueKey('hand_card_${finalCard.id}')));
-        await tester.pump();
         await tester.tap(find.byKey(ValueKey('hand_card_${finalCard.id}')));
         await tester.pump();
 

@@ -53,7 +53,7 @@ class GameSessionController extends ChangeNotifier {
     RandomSource? cpuDecisionRandomSource,
     FirstPlayerPolicy? firstPlayerPolicy,
     InsufficientCardsPolicy? insufficientCardsPolicy,
-    Duration unoWindowDuration = const Duration(milliseconds: 2500),
+    Duration? unoWindowDuration,
     DelayResolver? delayResolver,
     Duration sequentialHighlightStep = const Duration(milliseconds: 240),
   }) : this._core(
@@ -65,7 +65,10 @@ class GameSessionController extends ChangeNotifier {
          cpuDecisionRandomSource,
          firstPlayerPolicy,
          insufficientCardsPolicy,
-         unoWindowDuration,
+         unoWindowDuration ??
+             Duration(
+               milliseconds: setupConfig.mode == GameMode.classic ? 2000 : 2500,
+             ),
          delayResolver ?? ((req, speed) => req.scaledBy(speed)),
          sequentialHighlightStep,
          true,
@@ -75,7 +78,7 @@ class GameSessionController extends ChangeNotifier {
   /// integration tests).
   GameSessionController.fromExisting({
     required MatchSetupConfig setupConfig,
-    required UnoGameEngine engine,
+    required UnoSessionEngine engine,
     required CpuMatchAssignments assignments,
     required FeedbackService feedbackService,
     required AppSettings settings,
@@ -92,7 +95,9 @@ class GameSessionController extends ChangeNotifier {
          null,
          null,
          null,
-         const Duration(milliseconds: 2500),
+         Duration(
+           milliseconds: setupConfig.mode == GameMode.classic ? 2000 : 2500,
+         ),
          delayResolver ?? ((req, speed) => req.scaledBy(speed)),
          sequentialHighlightStep,
          false,
@@ -115,7 +120,7 @@ class GameSessionController extends ChangeNotifier {
     this._delayResolver,
     this._sequentialHighlightStep,
     bool startImmediately, {
-    UnoGameEngine? existingEngine,
+    UnoSessionEngine? existingEngine,
     CpuMatchAssignments? existingAssignments,
     CpuDecisionService? existingDecisionService,
     PausableGameClock? existingClock,
@@ -178,8 +183,17 @@ class GameSessionController extends ChangeNotifier {
   // ---------------------------------------------------------------------------
 
   MatchSetupConfig get setupConfig => _setupConfig;
-  UnoGameEngine get engine => _matchController.engine;
+  UnoSessionEngine get engine => _matchController.engine;
   PlayerPerspectiveSnapshot get snapshot => _snapshot;
+
+  GameMode get gameMode => engine.mode;
+  bool get isClassicMode => engine.mode == GameMode.classic;
+  bool get supportsPointScoring => engine.supportsPointScoring;
+  int? get classicGoalPoints => engine.classicGoalPoints;
+  int get roundNumber => engine.roundNumber;
+  bool get isRoundComplete => engine.isRoundComplete;
+  Map<String, int> get cumulativeScores => engine.cumulativeScoresByPlayerId;
+  ClassicRoundSummary? get lastRoundSummary => engine.lastRoundSummary;
 
   bool get isPaused => _isPaused;
   bool get isProcessing => _isProcessing;
@@ -201,6 +215,7 @@ class GameSessionController extends ChangeNotifier {
       !_isPaused &&
       !_isSpectatorMode &&
       !_awaitingSpectatorChoice &&
+      !isRoundComplete &&
       !_snapshot.isGameComplete &&
       _snapshot.currentPlayerId == _snapshot.viewerPlayerId;
 
@@ -216,6 +231,7 @@ class GameSessionController extends ChangeNotifier {
       !_isPaused &&
       !_isSpectatorMode &&
       !_awaitingSpectatorChoice &&
+      !isRoundComplete &&
       !_snapshot.isGameComplete &&
       _snapshot.isUnoWindowOpenForViewer &&
       humanLegalActions.any((a) => a is DeclareUnoAction);
@@ -278,6 +294,32 @@ class GameSessionController extends ChangeNotifier {
     notifyListeners();
   }
 
+  void startNextClassicRound() {
+    if (_disposed || !isRoundComplete) return;
+    _sessionEpoch++;
+    _cancelTimers();
+    _isProcessing = false;
+    _selectedCardId = null;
+    _highlightedSkippedPlayerId = null;
+    _lastDrawnAnimationCardId = null;
+    _errorToast = null;
+
+    final result = engine.startNextRound();
+    if (!result.isAccepted) {
+      _reportRejected(result.message ?? 'Cannot start next round.');
+      return;
+    }
+
+    _refreshSnapshot();
+    _feedback = TableFeedbackState(
+      message:
+          'Round $roundNumber • Colour: ${_snapshot.activeColour.name.toUpperCase()}',
+    );
+    _syncUnoTimer();
+    notifyListeners();
+    _scheduleNextWorkIfReady();
+  }
+
   void enterSpectatorMode() {
     if (!_awaitingSpectatorChoice || _disposed) return;
     _awaitingSpectatorChoice = false;
@@ -311,6 +353,15 @@ class GameSessionController extends ChangeNotifier {
     if (_errorToast == null) return;
     _errorToast = null;
     notifyListeners();
+  }
+
+  void notifyInvalidDrawAttempt() {
+    if (!isHumanTurn || _isProcessing) return;
+    _reportRejected(
+      isClassicMode
+          ? 'You have a playable card in hand.'
+          : 'Draw is unavailable right now.',
+    );
   }
 
   // ---------------------------------------------------------------------------
@@ -509,14 +560,24 @@ class GameSessionController extends ChangeNotifier {
 
     _clock = PausableGameClock();
     final gameConfig = _setupConfig.buildGameConfig();
-    final newEngine = UnoGameEngine.start(
-      config: gameConfig,
-      randomSource: _engineRandomSource,
-      clock: _clock,
-      firstPlayerPolicy: _firstPlayerPolicy,
-      insufficientCardsPolicy: _insufficientCardsPolicy,
-      unoWindowDuration: _unoWindowDuration,
-    );
+    final UnoSessionEngine newEngine = _setupConfig.mode == GameMode.classic
+        ? ClassicGameEngine.start(
+            config: gameConfig,
+            goalPoints: _setupConfig.classicGoalPoints,
+            randomSource: _engineRandomSource,
+            clock: _clock,
+            firstPlayerPolicy: _firstPlayerPolicy,
+            insufficientCardsPolicy: _insufficientCardsPolicy,
+            unoWindowDuration: _unoWindowDuration,
+          )
+        : UnoGameEngine.start(
+            config: gameConfig,
+            randomSource: _engineRandomSource,
+            clock: _clock,
+            firstPlayerPolicy: _firstPlayerPolicy,
+            insufficientCardsPolicy: _insufficientCardsPolicy,
+            unoWindowDuration: _unoWindowDuration,
+          );
     final assignments = CpuDifficultyAssigner.assign(
       config: gameConfig,
       mode: _setupConfig.buildAssignmentMode(),
@@ -543,6 +604,7 @@ class GameSessionController extends ChangeNotifier {
         _isProcessing ||
         _awaitingSpectatorChoice ||
         _unresolvedRuleMessage != null ||
+        isRoundComplete ||
         _snapshot.isGameComplete) {
       return;
     }
@@ -636,6 +698,7 @@ class GameSessionController extends ChangeNotifier {
           );
 
         case ColourChanged(:final chosenByPlayerId, :final newColour):
+          _feedbackService.playColorChanged();
           final name = _nameOf(chosenByPlayerId);
           _showFeedback(
             TableFeedbackState(
@@ -681,7 +744,7 @@ class GameSessionController extends ChangeNotifier {
           );
 
         case DirectionReversed(:final newDirection):
-          _feedbackService.playSpecialAction();
+          _feedbackService.playReverseDirection();
           _showFeedback(
             TableFeedbackState(
               message: newDirection == TurnDirection.clockwise
@@ -775,6 +838,7 @@ class GameSessionController extends ChangeNotifier {
           );
 
         case DrawPileRecycled(:final recycledCardCount):
+          _feedbackService.playShuffle();
           _showFeedback(
             TableFeedbackState(
               message: 'Draw pile recycled ($recycledCardCount cards)',
@@ -786,6 +850,24 @@ class GameSessionController extends ChangeNotifier {
             _awaitingSpectatorChoice = true;
           }
 
+        case ClassicRoundFinished(
+          :final roundNumber,
+          :final winnerId,
+          :final pointsAwarded,
+        ):
+          _feedbackService.playRoundWin();
+          _showFeedback(
+            TableFeedbackState(
+              message:
+                  'Round $roundNumber: ${_nameOf(winnerId)} won (+$pointsAwarded pts)',
+              highlightedPlayerId: winnerId,
+              isUnoAlert: true,
+            ),
+          );
+
+        case GameFinished():
+          _feedbackService.playMatchResult();
+
         default:
           break;
       }
@@ -794,7 +876,9 @@ class GameSessionController extends ChangeNotifier {
 
   void _syncUnoTimer() {
     _unoTimer?.cancel();
-    if (_disposed || _isPaused || _snapshot.isGameComplete) return;
+    if (_disposed || _isPaused || isRoundComplete || _snapshot.isGameComplete) {
+      return;
+    }
 
     final window = engine.state.unoWindow;
     if (window == null || window.playerId != _snapshot.viewerPlayerId) return;
