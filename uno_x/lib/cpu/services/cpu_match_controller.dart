@@ -120,25 +120,30 @@ class CpuMatchController {
   /// Safe human-facing snapshot (returns `null` in all-CPU simulations).
   PlayerPerspectiveSnapshot? humanSnapshot() => engine.humanSnapshot();
 
-  /// Computes the next [CpuDecision] without mutating [engine] state.
+  /// Computes the next [CpuDecision] without mutating [engine] state, binding
+  /// it to [engine.stateRevision] for stale-action protection.
   ///
   /// Returns `null` if [isCpuTurnPending] is `false`.
   CpuDecision? decideNextCpuStep() {
     if (!isCpuTurnPending) return null;
     final cpu = engine.currentPlayer!;
     final difficulty = _assignments.difficultyFor(cpu.id)!;
+    final revision = engine.stateRevision;
     final context = CpuDecisionContext.fromEngine(
       engine: engine,
       cpuPlayerId: cpu.id,
       difficulty: difficulty,
       profileOverride: _profileOverrides[difficulty],
     );
-    return _decisionService.decide(context);
+    return _decisionService.decide(context).withStateRevision(revision);
   }
 
   /// Applies a previously computed [decision] through [engine].
   ActionResult applyCpuDecision(CpuDecision decision) {
-    return engine.submitAction(decision.action);
+    return engine.submitAction(
+      decision.action,
+      expectedRevision: decision.stateRevision,
+    );
   }
 
   /// Computes and immediately applies one atomic CPU decision step.

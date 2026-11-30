@@ -215,6 +215,7 @@ class GameSessionController extends ChangeNotifier {
   bool get showTemporaryUnoButton =>
       !_isPaused &&
       !_isSpectatorMode &&
+      !_awaitingSpectatorChoice &&
       !_snapshot.isGameComplete &&
       _snapshot.isUnoWindowOpenForViewer &&
       humanLegalActions.any((a) => a is DeclareUnoAction);
@@ -254,6 +255,9 @@ class GameSessionController extends ChangeNotifier {
     _cancelTimers();
     _clock.pause();
     _isProcessing = false;
+    _highlightedSkippedPlayerId = null;
+    _lastDrawnAnimationCardId = null;
+    _errorToast = null;
     notifyListeners();
   }
 
@@ -279,6 +283,9 @@ class GameSessionController extends ChangeNotifier {
     _awaitingSpectatorChoice = false;
     _isSpectatorMode = true;
     _selectedCardId = null;
+    _highlightedSkippedPlayerId = null;
+    _lastDrawnAnimationCardId = null;
+    _errorToast = null;
     _feedback = const TableFeedbackState(message: 'Spectator mode active');
     notifyListeners();
     _scheduleNextWorkIfReady();
@@ -441,15 +448,18 @@ class GameSessionController extends ChangeNotifier {
     if (_isPaused || _isProcessing || _disposed) return;
 
     final epoch = _sessionEpoch;
+    final expectedRev = _snapshot.stateRevision;
     _isProcessing = true;
+    _lastDrawnAnimationCardId = null;
     _errorToast = null;
     notifyListeners();
 
-    final result = engine.submitAction(action);
+    final result = engine.submitAction(action, expectedRevision: expectedRev);
     if (epoch != _sessionEpoch || _disposed) return;
 
     if (result.isRejected) {
       _isProcessing = false;
+      _refreshSnapshot();
       _reportRejected(result.message ?? 'Action not allowed right now.');
       return;
     }
@@ -571,6 +581,15 @@ class GameSessionController extends ChangeNotifier {
 
     final result = _matchController.applyCpuDecision(decision);
     if (epoch != _sessionEpoch || _disposed) return;
+
+    if (result.isRejected) {
+      _isProcessing = false;
+      _refreshSnapshot();
+      _syncUnoTimer();
+      notifyListeners();
+      _scheduleNextWorkIfReady();
+      return;
+    }
 
     if (result.isUnresolvedCondition) {
       _isProcessing = false;
@@ -787,15 +806,26 @@ class GameSessionController extends ChangeNotifier {
         const Duration(milliseconds: 50);
 
     final epoch = _sessionEpoch;
-    _unoTimer = Timer(wait, () {
-      if (epoch != _sessionEpoch || _disposed || _isPaused) return;
-      final events = engine.checkUnoTimeout();
-      if (events.isNotEmpty) {
-        _refreshSnapshot();
-        unawaited(_processEngineEvents(events, epoch));
-        notifyListeners();
-      }
-    });
+    _unoTimer = Timer(wait, () => _onUnoTimerFired(epoch));
+  }
+
+  void _onUnoTimerFired(int epoch) {
+    if (epoch != _sessionEpoch || _disposed || _isPaused) return;
+    if (_isProcessing) {
+      // Defer cleanly while an animation/event loop is committing so we never
+      // mutate engine state mid-sequence.
+      _unoTimer = Timer(
+        const Duration(milliseconds: 50),
+        () => _onUnoTimerFired(epoch),
+      );
+      return;
+    }
+    final events = engine.checkUnoTimeout();
+    if (events.isNotEmpty) {
+      _refreshSnapshot();
+      unawaited(_processEngineEvents(events, epoch));
+      notifyListeners();
+    }
   }
 
   void _refreshSnapshot() {

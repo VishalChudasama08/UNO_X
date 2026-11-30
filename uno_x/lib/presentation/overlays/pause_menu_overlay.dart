@@ -35,25 +35,31 @@ class _PauseMenuOverlayState extends State<PauseMenuOverlay> {
   @override
   Widget build(BuildContext context) {
     return Positioned.fill(
-      child: Container(
-        color: Colors.black.withValues(alpha: 0.70),
-        alignment: Alignment.center,
-        padding: const EdgeInsets.all(16),
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 360),
-          child: Material(
-            color: const Color(0xFF19212E),
-            borderRadius: BorderRadius.circular(UnoXTheme.panelRadius),
-            elevation: 14,
-            child: Container(
-              padding: const EdgeInsets.all(20),
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(UnoXTheme.panelRadius),
-                border: Border.all(color: Colors.white24),
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: () {},
+        child: Container(
+          color: Colors.black.withValues(alpha: 0.70),
+          alignment: Alignment.center,
+          padding: const EdgeInsets.all(16),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 360),
+            child: Material(
+              color: const Color(0xFF19212E),
+              borderRadius: BorderRadius.circular(UnoXTheme.panelRadius),
+              elevation: 14,
+              child: Container(
+                padding: const EdgeInsets.all(20),
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(UnoXTheme.panelRadius),
+                  border: Border.all(color: Colors.white24),
+                ),
+                child: SingleChildScrollView(
+                  child: _confirmTarget == null
+                      ? _buildMenu(context)
+                      : _buildConfirmation(context),
+                ),
               ),
-              child: _confirmTarget == null
-                  ? _buildMenu(context)
-                  : _buildConfirmation(context),
             ),
           ),
         ),

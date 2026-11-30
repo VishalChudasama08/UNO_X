@@ -186,6 +186,7 @@ class UnoGameEngine {
   }
 
   GameState _state;
+  bool _isSubmitting = false;
   final RandomSource _randomSource;
   final GameClock _clock;
   final InsufficientCardsPolicy _insufficientCardsPolicy;
@@ -197,6 +198,9 @@ class UnoGameEngine {
 
   /// Current immutable game-state snapshot.
   GameState get state => _state;
+
+  /// Monotonically incremented revision of [state].
+  int get stateRevision => _state.stateRevision;
 
   /// Unmodifiable ordered log of all events emitted since engine creation.
   List<GameEvent> get eventHistory =>
@@ -392,6 +396,7 @@ class UnoGameEngine {
           drawPile: drawPile,
           discardPile: discardPile,
           clearUnoWindow: true,
+          stateRevision: _state.stateRevision + 1,
         );
         final emitted = <GameEvent>[
           ...events,
@@ -405,12 +410,46 @@ class UnoGameEngine {
   /// Validates and applies [action] against the current state machine.
   ///
   /// Illegal or stale actions are rejected cleanly without mutating state.
-  ActionResult submitAction(GameAction action) {
+  /// When [expectedRevision] is supplied, rejects the action with
+  /// [ActionErrorCode.staleGameRevision] if [stateRevision] has moved.
+  ActionResult submitAction(GameAction action, {int? expectedRevision}) {
+    if (_isSubmitting) {
+      return ActionResult.rejected(
+        state: _state,
+        errorCode: ActionErrorCode.concurrentActionRejected,
+        message: 'Another engine action is already in progress.',
+      );
+    }
+
+    _isSubmitting = true;
+    try {
+      return _submitActionSynchronized(
+        action,
+        expectedRevision: expectedRevision,
+      );
+    } finally {
+      _isSubmitting = false;
+    }
+  }
+
+  ActionResult _submitActionSynchronized(
+    GameAction action, {
+    int? expectedRevision,
+  }) {
     if (_state.isGameComplete) {
       return ActionResult.rejected(
         state: _state,
         errorCode: ActionErrorCode.gameAlreadyComplete,
         message: 'The game is already complete.',
+      );
+    }
+
+    if (expectedRevision != null && expectedRevision != _state.stateRevision) {
+      return ActionResult.rejected(
+        state: _state,
+        errorCode: ActionErrorCode.staleGameRevision,
+        message:
+            'Stale game revision: expected $expectedRevision, actual ${_state.stateRevision}.',
       );
     }
 
@@ -522,8 +561,7 @@ class UnoGameEngine {
     _state = _state.copyWith(players: updatedPlayers, clearUnoWindow: true);
 
     final event = UnoDeclared(playerId: actor.id, isAutomatic: false);
-    _recordEvents([event]);
-    return ActionResult.accepted(state: _state, events: [event]);
+    return _acceptAction(const [], [event]);
   }
 
   ActionResult _handlePlayCard(
@@ -1925,6 +1963,7 @@ class UnoGameEngine {
     List<GameEvent> preEvents,
     List<GameEvent> actionEvents,
   ) {
+    _state = _state.copyWith(stateRevision: _state.stateRevision + 1);
     _recordEvents(actionEvents);
     return ActionResult.accepted(
       state: _state,

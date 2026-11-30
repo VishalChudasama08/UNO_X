@@ -19,6 +19,7 @@ class GameState {
     required this.currentPlayerId,
     required this.phase,
     required this.turnNumber,
+    this.stateRevision = 0,
     this.pendingPlusTwoPenalty = 0,
     this.pendingWildDrawFour = false,
     this.pendingNormalDrawnCardId,
@@ -54,6 +55,10 @@ class GameState {
 
   /// 1-based counter incremented each time a new turn begins.
   final int turnNumber;
+
+  /// Monotonically incremented revision bumped on every committed engine state
+  /// mutation, used to reject stale async actions safely.
+  final int stateRevision;
 
   /// Accumulated +2 penalty waiting on [currentPlayerId] when
   /// [phase] is [GamePhase.awaitingPlusTwoDecision] or
@@ -189,6 +194,7 @@ class GameState {
       currentPlayerId: currentPlayerId,
       phase: phase,
       turnNumber: turnNumber,
+      stateRevision: stateRevision,
       pendingPlusTwoPenalty: pendingPlusTwoPenalty,
       pendingWildDrawFour: pendingWildDrawFour,
       pendingNormalDrawnCardId: isViewerTurn ? pendingNormalDrawnCardId : null,
@@ -212,6 +218,7 @@ class GameState {
     bool clearCurrentPlayerId = false,
     GamePhase? phase,
     int? turnNumber,
+    int? stateRevision,
     int? pendingPlusTwoPenalty,
     bool? pendingWildDrawFour,
     String? pendingNormalDrawnCardId,
@@ -233,6 +240,7 @@ class GameState {
           : (currentPlayerId ?? this.currentPlayerId),
       phase: phase ?? this.phase,
       turnNumber: turnNumber ?? this.turnNumber,
+      stateRevision: stateRevision ?? this.stateRevision,
       pendingPlusTwoPenalty:
           pendingPlusTwoPenalty ?? this.pendingPlusTwoPenalty,
       pendingWildDrawFour: pendingWildDrawFour ?? this.pendingWildDrawFour,
@@ -266,6 +274,7 @@ class PlayerPerspectiveSnapshot {
     required this.currentPlayerId,
     required this.phase,
     required this.turnNumber,
+    this.stateRevision = 0,
     required this.pendingPlusTwoPenalty,
     required this.pendingWildDrawFour,
     required this.pendingNormalDrawnCardId,
@@ -290,6 +299,7 @@ class PlayerPerspectiveSnapshot {
   final String? currentPlayerId;
   final GamePhase phase;
   final int turnNumber;
+  final int stateRevision;
   final int pendingPlusTwoPenalty;
   final bool pendingWildDrawFour;
   final String? pendingNormalDrawnCardId;

@@ -84,6 +84,23 @@ class GameInvariants {
       );
     }
 
+    for (var i = 0; i < state.finishedOrder.length; i++) {
+      final pid = state.finishedOrder[i];
+      final p = state.playerById(pid);
+      if (p == null || p.finishingPosition != i + 1) {
+        violations.add(
+          'Finished player "$pid" expected position ${i + 1}, '
+          'found ${p?.finishingPosition}.',
+        );
+      }
+    }
+
+    if (state.stateRevision < 0) {
+      violations.add(
+        'stateRevision must be non-negative, got ${state.stateRevision}.',
+      );
+    }
+
     // 4. Current player & phase consistency.
     if (state.phase == GamePhase.gameComplete) {
       if (state.currentPlayerId != null) {

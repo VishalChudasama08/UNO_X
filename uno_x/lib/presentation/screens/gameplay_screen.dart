@@ -63,6 +63,10 @@ class _GameplayScreenState extends State<GameplayScreen>
       _navigatedToResults = false;
       _checkCompletionNavigation();
     }
+    if (oldWidget.settingsController != widget.settingsController) {
+      oldWidget.settingsController.removeListener(_onSettingsChanged);
+      widget.settingsController.addListener(_onSettingsChanged);
+    }
   }
 
   @override
@@ -534,8 +538,9 @@ class _GameplayScreenState extends State<GameplayScreen>
           key: const ValueKey('exit_spectator_button'),
           onPressed: widget.onExitToMainMenu,
           style: OutlinedButton.styleFrom(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-            minimumSize: const Size(0, 32),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            minimumSize: const Size(48, 40),
+            tapTargetSize: MaterialTapTargetSize.padded,
           ),
           child: const Text('EXIT SPECTATOR', style: TextStyle(fontSize: 11)),
         ),

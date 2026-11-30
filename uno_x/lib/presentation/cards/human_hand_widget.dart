@@ -42,6 +42,38 @@ class _HumanHandWidgetState extends State<HumanHandWidget> {
   double _verticalDragDelta = 0.0;
 
   @override
+  void didUpdateWidget(covariant HumanHandWidget oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.highlightedCardId != null &&
+        widget.highlightedCardId != oldWidget.highlightedCardId) {
+      final idx = widget.cards.indexWhere(
+        (c) => c.id == widget.highlightedCardId,
+      );
+      if (idx != -1) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (!mounted || !_scrollController.hasClients) return;
+          final pos = _scrollController.position;
+          if (pos.maxScrollExtent <= 0 || widget.cards.length <= 1) return;
+          final fraction = idx / (widget.cards.length - 1);
+          final target = (pos.maxScrollExtent * fraction).clamp(
+            0.0,
+            pos.maxScrollExtent,
+          );
+          if (widget.animationsEnabled) {
+            _scrollController.animateTo(
+              target,
+              duration: const Duration(milliseconds: 220),
+              curve: Curves.easeOutCubic,
+            );
+          } else {
+            _scrollController.jumpTo(target);
+          }
+        });
+      }
+    }
+  }
+
+  @override
   void dispose() {
     _scrollController.dispose();
     super.dispose();

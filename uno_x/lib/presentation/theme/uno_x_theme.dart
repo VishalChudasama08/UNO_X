@@ -19,7 +19,7 @@ class UnoXTheme {
   static const Color cardBlueDark = Color(0xFF0D47A1);
 
   static const Color cardYellow = Color(0xFFFBC02D);
-  static const Color cardYellowDark = Color(0xFFF57F17);
+  static const Color cardYellowDark = Color(0xFFD87A00);
 
   static const Color wildBlack = Color(0xFF1E222B);
   static const Color wildCharcoal = Color(0xFF12151C);

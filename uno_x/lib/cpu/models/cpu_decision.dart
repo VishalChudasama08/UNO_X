@@ -43,6 +43,7 @@ class CpuDecision {
     required this.action,
     required this.delayRequest,
     this.trace,
+    this.stateRevision,
   });
 
   final String cpuPlayerId;
@@ -56,4 +57,16 @@ class CpuDecision {
 
   /// Optional structured reasoning trace when diagnostics are enabled.
   final CpuDecisionTrace? trace;
+
+  /// Optional engine [stateRevision] captured when this decision was computed.
+  final int? stateRevision;
+
+  CpuDecision withStateRevision(int revision) => CpuDecision(
+    cpuPlayerId: cpuPlayerId,
+    difficulty: difficulty,
+    action: action,
+    delayRequest: delayRequest,
+    trace: trace,
+    stateRevision: revision,
+  );
 }

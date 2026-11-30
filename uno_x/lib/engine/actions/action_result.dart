@@ -8,6 +8,8 @@ enum ActionErrorCode {
   unknownPlayer,
   playerAlreadyFinished,
   notPlayersTurn,
+  staleGameRevision,
+  concurrentActionRejected,
   invalidPhaseForAction,
   cardNotInHand,
   cardNotPlayable,

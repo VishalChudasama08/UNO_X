@@ -72,27 +72,29 @@ class UnoCardWidget extends StatelessWidget {
     return Semantics(
       label: _semanticDescription,
       selected: isSelected,
-      child: SizedBox(
-        width: width,
-        height: height,
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            borderRadius: borderRadius,
-            boxShadow: [
-              BoxShadow(
-                color: isSelected
-                    ? UnoXTheme.accentGold.withValues(alpha: 0.45)
-                    : Colors.black.withValues(alpha: 0.45),
-                blurRadius: isSelected ? 12 : 6,
-                offset: Offset(0, isSelected ? 6 : 3),
-              ),
-            ],
-          ),
-          child: ClipRRect(
-            borderRadius: borderRadius,
-            child: faceUp && card != null
-                ? _buildFaceUp(borderRadius, borderWidth)
-                : _buildBack(borderRadius, borderWidth),
+      child: RepaintBoundary(
+        child: SizedBox(
+          width: width,
+          height: height,
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              borderRadius: borderRadius,
+              boxShadow: [
+                BoxShadow(
+                  color: isSelected
+                      ? UnoXTheme.accentGold.withValues(alpha: 0.45)
+                      : Colors.black.withValues(alpha: 0.45),
+                  blurRadius: isSelected ? 12 : 6,
+                  offset: Offset(0, isSelected ? 6 : 3),
+                ),
+              ],
+            ),
+            child: ClipRRect(
+              borderRadius: borderRadius,
+              child: faceUp && card != null
+                  ? _buildFaceUp(borderRadius, borderWidth)
+                  : _buildBack(borderRadius, borderWidth),
+            ),
           ),
         ),
       ),
@@ -160,7 +162,11 @@ class UnoCardWidget extends StatelessWidget {
               fontWeight: FontWeight.w900,
               height: 1.0,
               shadows: const [
-                Shadow(color: Colors.black54, offset: Offset(0.5, 1)),
+                Shadow(
+                  color: Color(0xCC000000),
+                  offset: Offset(0.8, 1.2),
+                  blurRadius: 2.5,
+                ),
               ],
             ),
           ),
