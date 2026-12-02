@@ -5,11 +5,11 @@
 
 ---
 
-## 1. Original Reference Quirks Faithfully Preserved
+## 1. Reference Decisions & Fixes Applied
 
-1. **Missed UNO Call Penalty Disabled in `uno_vertical` v1.0:**
-   - In `uno_web/uno_vertical/js/game.js:2796-2806`, `checkCallPenalty()` has the 2-card penalty branch commented out in the reference source, so failing to tap `"1"` (`button_call.png`) within `lastCardCallTimer` (`1.0s`) advances the turn without adding 2 penalty cards.
-   - The Flutter engine preserves this exact `uno_vertical` v1.0 behavior.
+1. **UNO `"1"` Call 2-Card Penalty Active (User-Approved Enhancement from `uno_vertical/uno`):**
+   - In `uno_web/uno_vertical/js/game.js:2796-2806`, `checkCallPenalty()` had its 2-card penalty branch commented out, whereas `uno_web/uno_vertical/uno/index.html` (`CUnoController`) enforces the standard 2-card penalty within `2.0s`.
+   - Per user request, the Flutter app enables the `2.0s` UNO call window and 2-card penalty (`PENALTY 2 CARDS` banner + `sound_warning.mp3` + pulsing `button_call.png`), while keeping `button_call.png` / `button_called.png` identical to `uno_vertical`.
 2. **Single Card Theme (`themes1`):**
    - `themes_arr` in `uno_vertical/js/game.js` only defines `themes1`, so Options Page 2 left/right theme arrows play `sound_click.mp3` and remain on theme `0` (`themes1`).
 3. **CPU Wild-Only Color Fallback Bug Fixed:**

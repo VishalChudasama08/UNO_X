@@ -37,9 +37,15 @@ class CpuAi {
       for (final p in players)
         if (p.index != currentPlayer && p.active) p,
     ];
+    candidates.shuffle(_random);
     candidates.sort((a, b) => a.hand.length.compareTo(b.hand.length));
     return candidates.first.index;
   }
+
+  /// Decides whether the CPU calls "UNO" before ending a 1-card turn so
+  /// missed-UNO 2-card penalties apply to CPU as well as the human player.
+  bool shouldCallUno({double callProbability = 0.8}) =>
+      _random.nextDouble() < callProbability;
 
   /// Picks a random card from CPU's hand for `charity` (`autoGiveCardToPlayer`, `game.js:1813-1815`).
   CardModel pickCharityCard(List<CardModel> hand) {

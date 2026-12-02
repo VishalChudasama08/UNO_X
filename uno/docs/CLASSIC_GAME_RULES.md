@@ -107,7 +107,7 @@ A card in hand is legal to play if **any** condition holds:
 
 - **CPU (`player != 0`):** Whenever a CPU drops to `1` card (`cards.length == 1`), it automatically plays `soundCall` and shows `buttonCalled` (`"1"` badge).
 - **Human (`player == 0`):** Clicking `buttonCall` when `cards.length == 1` plays `soundCall` and shows `buttonCalled`.
-- **Penalty quirk in `uno_vertical` v1.0:** `checkRoundEnd()` waits `gameSettings.lastCardCallTimer` (`1.0s`) when human has `1` card without `called0` visible, then invokes `checkCallPenalty()`. In the original `uno_vertical/js/game.js:2796-2806`, the 2-card penalty block is commented out, so `checkCallPenalty()` advances `nextPlayerTurn(true)` without dealing 2 penalty cards. *(We will preserve this exact `uno_vertical` behavior unless requested otherwise, and document it in `REFERENCE_PARITY_REPORT.md`.)*
+- **Missed UNO 2-Card Penalty (`2.0s` window):** Matching global UNO rules and `uno_vertical/uno/index.html` (`CUnoController`), when the human plays down to `1` card without `unoCalled`, `button_call.png` pulses for `2.0s` (`lastCardCallTimer = 2000ms`). Tapping `"1"` in time immediately advances the turn with no penalty; failing to tap `"1"` before the timer expires triggers `sound_warning.mp3`, displays `'PENALTY 2 CARDS'`, and deals **2 penalty cards** to `PLAYER 1` before advancing the turn.
 
 ---
 

@@ -11,7 +11,7 @@
 | Check | Command | Result | Scope |
 |---|---|---|---|
 | **Static Analysis** | `flutter analyze` | **0 issues** (`3.9s`) | Entire `uno/lib/` & `uno/test/` after final edit |
-| **Unit & Widget Suite** | `flutter test` | **20 / 20 passed** (`3s`) | `game_engine_test.dart` (10), `special_cards_test.dart` (5), `settings_audio_test.dart` (2), `gameplay_widget_test.dart` (2), `widget_test.dart` (1) |
+| **Unit & Widget Suite** | `flutter test` | **22 / 22 passed** (`11s`) | `game_engine_test.dart` (10), `special_cards_test.dart` (7 — incl. missed UNO 2-card penalty & timely UNO call), `settings_audio_test.dart` (2), `gameplay_widget_test.dart` (2), `widget_test.dart` (1) |
 
 ### Test Coverage Breakdown
 - **Deck & Reshuffle:** 108-card Classic deck, 115-card Special deck, point values, discard-to-draw recycling.

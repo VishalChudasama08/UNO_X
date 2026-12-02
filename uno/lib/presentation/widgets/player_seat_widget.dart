@@ -273,6 +273,11 @@ class _PlayerSeatChromeState extends State<PlayerSeatChrome>
         widget.showTargetBadge ||
         !widget.player.active;
 
+    final shouldPulseUno =
+        widget.player.isHuman &&
+        widget.player.hand.length == 1 &&
+        !widget.player.unoCalled;
+
     return [
       if (widget.showCallButton && !suppressCall && !widget.player.unoCalled)
         Positioned(
@@ -280,11 +285,19 @@ class _PlayerSeatChromeState extends State<PlayerSeatChrome>
           top: pos.dy - 38,
           child: GestureDetector(
             onTap: widget.onCallUno,
-            child: Image.asset(
-              'assets/images/button_call.png',
-              width: 75,
-              height: 76,
-            ),
+            child: shouldPulseUno
+                ? _UnoPulseBadge(
+                    child: Image.asset(
+                      'assets/images/button_call.png',
+                      width: 75,
+                      height: 76,
+                    ),
+                  )
+                : Image.asset(
+                    'assets/images/button_call.png',
+                    width: 75,
+                    height: 76,
+                  ),
           ),
         ),
       if (widget.player.unoCalled && !suppressCall)
@@ -373,6 +386,41 @@ class _BlinkingBadge extends StatefulWidget {
 
   @override
   State<_BlinkingBadge> createState() => _BlinkingBadgeState();
+}
+
+class _UnoPulseBadge extends StatefulWidget {
+  const _UnoPulseBadge({required this.child});
+  final Widget child;
+
+  @override
+  State<_UnoPulseBadge> createState() => _UnoPulseBadgeState();
+}
+
+class _UnoPulseBadgeState extends State<_UnoPulseBadge>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 220),
+      lowerBound: 0.95,
+      upperBound: 1.25,
+    )..repeat(reverse: true);
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ScaleTransition(scale: _controller, child: widget.child);
+  }
 }
 
 class _BlinkingBadgeState extends State<_BlinkingBadge>

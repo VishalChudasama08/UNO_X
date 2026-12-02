@@ -162,4 +162,137 @@ void main() {
     expect(c.phase, GamePhase.turnWaiting);
     c.dispose();
   });
+
+  test('missed UNO call at 1 card deals 2 penalty cards with warning sound and banner',
+      () async {
+    final events = <GameEvent>[];
+    final c = GameController(
+      timing: TimingConfig.instant,
+      random: Random(5),
+      onEvent: events.add,
+    );
+    unawaited(c.startMatch(
+      const GameConfig(playerCount: 2, goalPointIndex: 0, mode: GameMode.classic),
+    ));
+    var guard = 0;
+    while ((c.phase != GamePhase.turnWaiting || c.turn.currentPlayer != 0) &&
+        guard < 200) {
+      guard++;
+      if (c.phase == GamePhase.pickingColor && c.turn.currentPlayer == 0) {
+        await c.selectHumanColor(CardColor.red);
+      } else {
+        await Future<void>.delayed(Duration.zero);
+      }
+    }
+
+    final matchColor = c.match.color ?? CardColor.red;
+    final playCard = CardModel(
+      id: 950,
+      type: CardType.number,
+      color: matchColor,
+      numberValue: 4,
+    );
+    final lastCard = CardModel(
+      id: 951,
+      type: CardType.number,
+      color: matchColor == CardColor.red ? CardColor.blue : CardColor.red,
+      numberValue: 9,
+    );
+    c.players[0].hand
+      ..clear()
+      ..addAll([playCard, lastCard]);
+    // Give CPU non-playable draw/cards or wait just after playHumanCard completes.
+    events.clear();
+    await c.playHumanCard(playCard);
+
+    expect(
+      events.whereType<SoundEvent>().any((e) => e.sound == GameSound.warning),
+      isTrue,
+    );
+    expect(
+      events
+          .whereType<StatusBannerEvent>()
+          .any((e) => e.statusKey == 'penalty' && e.subtitle == 'PENALTY 2 CARDS'),
+      isTrue,
+    );
+    expect(c.players[0].hand.length, 3); // 1 remaining + 2 penalty cards
+    c.dispose();
+  });
+
+  test('timely UNO call during lastCardCallTimer avoids 2-card penalty',
+      () async {
+    final events = <GameEvent>[];
+    const unoWindowTiming = TimingConfig(
+      preDealPause: Duration.zero,
+      cardDeal: Duration.zero,
+      cardMove: Duration.zero,
+      aiThink: Duration.zero,
+      aiPostDrawPlay: Duration.zero,
+      playerReadyDelay: Duration.zero,
+      statusLock: Duration.zero,
+      roundWinLock: Duration.zero,
+      trueSightReveal: Duration.zero,
+      colorRouletteStep: Duration.zero,
+      colorRouletteHold: Duration.zero,
+      lastCardCallTimer: Duration(milliseconds: 80),
+      scorePanelHold: Duration.zero,
+      charityStep: Duration.zero,
+      postShufflePause: Duration.zero,
+    );
+    final c = GameController(
+      timing: unoWindowTiming,
+      random: Random(5),
+      onEvent: events.add,
+    );
+    unawaited(c.startMatch(
+      const GameConfig(playerCount: 2, goalPointIndex: 0, mode: GameMode.classic),
+    ));
+    var guard = 0;
+    while ((c.phase != GamePhase.turnWaiting || c.turn.currentPlayer != 0) &&
+        guard < 200) {
+      guard++;
+      if (c.phase == GamePhase.pickingColor && c.turn.currentPlayer == 0) {
+        await c.selectHumanColor(CardColor.red);
+      } else {
+        await Future<void>.delayed(const Duration(milliseconds: 5));
+      }
+    }
+
+    final matchColor = c.match.color ?? CardColor.red;
+    final playCard = CardModel(
+      id: 940,
+      type: CardType.number,
+      color: matchColor,
+      numberValue: 6,
+    );
+    final lastCard = CardModel(
+      id: 941,
+      type: CardType.number,
+      color: matchColor,
+      numberValue: 7,
+    );
+    c.players[0].hand
+      ..clear()
+      ..addAll([playCard, lastCard]);
+    events.clear();
+
+    final playFuture = c.playHumanCard(playCard);
+    // Tap "1" button immediately as hand drops to 1 card.
+    await Future<void>.delayed(const Duration(milliseconds: 10));
+    expect(c.canHumanTapUnoCall, isTrue);
+    c.callHumanUno();
+    await playFuture;
+
+    expect(c.players[0].unoCalled, isTrue);
+    expect(c.players[0].hand.length, 1);
+    expect(
+      events.whereType<SoundEvent>().any((e) => e.sound == GameSound.warning),
+      isFalse,
+    );
+    expect(
+      events.whereType<SoundEvent>().any((e) => e.sound == GameSound.call),
+      isTrue,
+    );
+    c.dispose();
+  });
 }

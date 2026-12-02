@@ -358,6 +358,7 @@ class GameController {
       return;
     }
 
+    phase = GamePhase.animating;
     _emit(const SoundEvent(GameSound.call));
     await _resolveTargetSelection(token, targetPlayerIndex);
   }
@@ -395,10 +396,6 @@ class GameController {
 
   void _updateMatchFromCard(CardModel card) {
     match.type = card.type;
-    if (!card.type.excludesMatchUpdate) {
-      match.color = card.color;
-      match.numberValue = card.numberValue;
-    }
 
     var isFrozen = turn.frozenColor;
     if (turn.frozenPick) {
@@ -406,6 +403,13 @@ class GameController {
       turn.frozenPick = false;
       turn.frozenColor = true;
       _emit(const SoundEvent(GameSound.freeze));
+    }
+
+    if (!card.type.excludesMatchUpdate) {
+      if (!isFrozen) {
+        match.color = card.color;
+      }
+      match.numberValue = card.numberValue;
     }
 
     if (match.color != null && match.lastColor != match.color && !isFrozen) {
@@ -632,19 +636,15 @@ class GameController {
     }
 
     final current = players[turn.currentPlayer];
-    if (current.index != 0) {
-      if (current.hand.length == 1 && !current.unoCalled) {
-        current.unoCalled = true;
-        _emit(const SoundEvent(GameSound.call));
-        _emit(UnoCalledEvent(playerIndex: current.index));
-        _notify();
-      }
-      await _nextPlayerTurn(token, advance: true);
-      return;
-    }
-
     if (current.hand.length == 1 && !current.unoCalled && !turn.penalty) {
-      if (_timing.lastCardCallTimer > Duration.zero) {
+      if (current.index != 0) {
+        if (_cpuAi.shouldCallUno()) {
+          current.unoCalled = true;
+          _emit(const SoundEvent(GameSound.call));
+          _emit(UnoCalledEvent(playerIndex: current.index));
+          _notify();
+        }
+      } else if (_timing.lastCardCallTimer > Duration.zero) {
         final completer = Completer<void>();
         _unoCallCompleter = completer;
         await Future.any([
@@ -658,7 +658,8 @@ class GameController {
       }
 
       if (!current.unoCalled) {
-        // Missed UNO call -> apply 2-card penalty (`checkCallPenalty`, `game.js:2800-2805` & `uno/js/main.js`).
+        // Missed UNO call -> apply 2-card penalty equally to Human and CPU
+        // (`checkCallPenalty`, `game.js:2800-2805` & `uno/js/main.js`).
         turn.penalty = true;
         turn.penaltyCards = 2;
         phase = GamePhase.animating;

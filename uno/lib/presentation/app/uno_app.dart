@@ -133,6 +133,7 @@ class _UnoAppState extends State<UnoApp> with WidgetsBindingObserver {
   }
 
   void _startMatch() {
+    if (_screen != AppScreen.options) return;
     _goToScreen(AppScreen.game);
     unawaited(_gameController.startMatch(_config));
   }
@@ -176,6 +177,7 @@ class _UnoAppState extends State<UnoApp> with WidgetsBindingObserver {
             AppScreen.main => MainMenuScreen(
                 key: const ValueKey('screen_main'),
                 onPlayPressed: () {
+                  if (_screen != AppScreen.main) return;
                   _audioService.playSfx(GameSound.button);
                   _goToScreen(AppScreen.options);
                 },
@@ -205,6 +207,7 @@ class _UnoAppState extends State<UnoApp> with WidgetsBindingObserver {
                     ? _gameController.players[0].score
                     : 0,
                 onContinuePressed: () {
+                  if (_screen != AppScreen.result) return;
                   _audioService.playSfx(GameSound.button);
                   _gameController.stopMatch();
                   _goToScreen(AppScreen.main);
