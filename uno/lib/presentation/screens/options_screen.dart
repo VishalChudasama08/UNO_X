@@ -81,22 +81,26 @@ class _OptionsScreenState extends State<OptionsScreen> {
     const cx = GameConstants.portraitStageW / 2;
     const cy = GameConstants.portraitStageH / 2;
 
-    return Stack(
-      children: [
-        // Centered item_options.png (562x484)
-        Positioned(
-          left: cx - 281,
-          top: cy - 242,
-          child: Image.asset(
-            'assets/images/item_options.png',
-            width: 562,
-            height: 484,
+    return SizedBox.expand(
+      child: Stack(
+        fit: StackFit.expand,
+        clipBehavior: Clip.none,
+        children: [
+          // Centered item_options.png (562x484)
+          Positioned(
+            left: cx - 281,
+            top: cy - 242,
+            child: Image.asset(
+              'assets/images/item_options.png',
+              width: 562,
+              height: 484,
+            ),
           ),
-        ),
-        if (_page == 1) ..._buildPage1(cx, cy),
-        if (_page == 2) ..._buildPage2(cx, cy),
-        if (_page == 3) ..._buildPage3(cx, cy),
-      ],
+          if (_page == 1) ..._buildPage1(cx, cy),
+          if (_page == 2) ..._buildPage2(cx, cy),
+          if (_page == 3) ..._buildPage3(cx, cy),
+        ],
+      ),
     );
   }
 
@@ -289,7 +293,7 @@ class _OptionsScreenState extends State<OptionsScreen> {
       ),
       if (_tutorialPage > 1)
         Positioned(
-          left: cx - 270 - 29,
+          left: cx - 255 - 29,
           top: cy - 29,
           child: GestureDetector(
             onTap: () {
@@ -301,7 +305,7 @@ class _OptionsScreenState extends State<OptionsScreen> {
         ),
       if (_tutorialPage < GameConstants.totalTutorialPages)
         Positioned(
-          left: cx + 270 - 28.5,
+          left: cx + 255 - 28.5,
           top: cy - 29,
           child: GestureDetector(
             onTap: () {

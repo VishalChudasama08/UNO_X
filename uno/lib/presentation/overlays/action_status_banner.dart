@@ -27,7 +27,9 @@ class _ActionStatusBannerState extends State<ActionStatusBanner>
     super.initState();
     _fadeController = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 2000),
+      duration: const Duration(
+        milliseconds: GameConstants.statusFadeMs * 2 + GameConstants.statusHoldMs,
+      ),
     )..forward();
   }
 

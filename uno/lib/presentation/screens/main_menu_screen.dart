@@ -13,27 +13,31 @@ class MainMenuScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Stack(
-      children: [
-        Positioned.fill(
-          child: Image.asset(
-            'assets/images/logo_p.png',
-            fit: BoxFit.contain,
-          ),
-        ),
-        Positioned(
-          left: (GameConstants.portraitStageW - 253) / 2,
-          top: GameConstants.portraitStageH * 0.73 - 39,
-          child: GestureDetector(
-            onTap: onPlayPressed,
+    return SizedBox.expand(
+      child: Stack(
+        fit: StackFit.expand,
+        clipBehavior: Clip.none,
+        children: [
+          Positioned.fill(
             child: Image.asset(
-              'assets/images/button_play.png',
-              width: 253,
-              height: 78,
+              'assets/images/logo_p.png',
+              fit: BoxFit.contain,
             ),
           ),
-        ),
-      ],
+          Positioned(
+            left: (GameConstants.portraitStageW - 253) / 2,
+            top: GameConstants.portraitStageH * 0.73 - 39,
+            child: GestureDetector(
+              onTap: onPlayPressed,
+              child: Image.asset(
+                'assets/images/button_play.png',
+                width: 253,
+                height: 78,
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

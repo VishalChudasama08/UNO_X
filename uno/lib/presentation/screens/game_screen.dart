@@ -49,61 +49,101 @@ class GameScreen extends StatelessWidget {
         controller.phase == GamePhase.selectingCharityCards &&
             controller.turn.currentPlayer == 0;
 
-    return Stack(
-      clipBehavior: Clip.none,
-      children: [
-        // 1. Player seat HUDs (stats, direction arrows, UNO/Aim/Target/Skip/Eliminated badges)
-        for (var i = 0; i < players.length; i++)
-          PlayerSeatChrome(
-            player: players[i],
-            seatCenter: seatLayouts[i].center,
-            direction: seatLayouts[i].direction,
-            isCurrentTurn: controller.turn.currentPlayer == i &&
-                controller.phase != GamePhase.dealing &&
-                controller.phase != GamePhase.roundSummary,
-            isReversed: controller.turn.reverse,
-            hudVisible: controller.hudVisible,
-            showCallButton: i == 0 && controller.hudVisible,
-            showAimButton: controller.phase == GamePhase.targetingPlayer &&
-                controller.turn.currentPlayer == 0 &&
-                i != 0 &&
-                players[i].active,
-            showTargetBadge: controller.lockedTargetPlayerBadge == i,
-            showSkipBadge: controller.skippedPlayerBadge == i,
-            onCallUno: i == 0 ? controller.callHumanUno : null,
-            onTapAim: i != 0 ? () => controller.selectHumanTarget(i) : null,
-          ),
+    return SizedBox.expand(
+      child: Stack(
+        fit: StackFit.expand,
+        clipBehavior: Clip.none,
+        children: [
+          // 1. Player seat HUDs (only mounted once hudVisible, never returning unpositioned shrink)
+          if (controller.hudVisible)
+            for (var i = 0; i < players.length; i++)
+              Positioned.fill(
+                child: PlayerSeatChrome(
+                  player: players[i],
+                  seatCenter: seatLayouts[i].center,
+                  direction: seatLayouts[i].direction,
+                  isCurrentTurn: controller.turn.currentPlayer == i &&
+                      controller.phase != GamePhase.dealing &&
+                      controller.phase != GamePhase.roundSummary,
+                  isReversed: controller.turn.reverse,
+                  hudVisible: controller.hudVisible,
+                  showCallButton: i == 0 && controller.hudVisible,
+                  showAimButton: controller.phase == GamePhase.targetingPlayer &&
+                      controller.turn.currentPlayer == 0 &&
+                      i != 0 &&
+                      players[i].active,
+                  showTargetBadge: controller.lockedTargetPlayerBadge == i,
+                  showSkipBadge: controller.skippedPlayerBadge == i,
+                  onCallUno: i == 0 ? controller.callHumanUno : null,
+                  onTapAim: i != 0 ? () => controller.selectHumanTarget(i) : null,
+                ),
+              ),
 
-        // 2. Active Color Indicator (`itemColors` + `itemFrozen` at `(cx, cy - 120)` in portrait)
-        if (controller.hudVisible && controller.match.color != null)
-          Positioned(
-            left: cx - 35,
-            top: cy - 120 - 35,
-            width: 70,
-            height: 70,
-            child: IgnorePointer(
-              child: _ColorIndicatorPulse(
-                color: controller.match.lastColor ?? controller.match.color!,
-                isFrozen: controller.turn.frozenColor,
+          // 2. Active Color Indicator (`itemColors` + `itemFrozen` at `(cx, cy - 120)` in portrait)
+          if (controller.hudVisible && controller.match.color != null)
+            Positioned(
+              left: cx - 35,
+              top: cy - 120 - 35,
+              width: 70,
+              height: 70,
+              child: IgnorePointer(
+                child: _ColorIndicatorPulse(
+                  color: controller.match.lastColor ?? controller.match.color!,
+                  isFrozen: controller.turn.frozenColor,
+                ),
               ),
             ),
-          ),
 
-        // 3. Draw Pile top card (at `(cx - 50, cy)` after deal, or `(cx, cy)` during deal)
-        if (controller.topDrawCard != null)
-          _buildTableCard(
-            card: controller.topDrawCard!,
-            center: Offset(
-              controller.hudVisible ? cx - GameConstants.cardWidth / 2 : cx,
-              cy,
+          // 2b. Stationary deck backing card while dealing/playing so center stack stays visible
+          if (controller.drawPile.length > 1)
+            Positioned(
+              left: (controller.hudVisible ? cx - GameConstants.cardWidth / 2 : cx) -
+                  GameConstants.cardWidth / 2,
+              top: cy - GameConstants.cardHeight / 2,
+              child: IgnorePointer(
+                child: Stack(
+                  clipBehavior: Clip.none,
+                  children: [
+                    Transform.translate(
+                      offset: const Offset(
+                        GameConstants.cardShadowX,
+                        GameConstants.cardShadowY,
+                      ),
+                      child: Image.asset(
+                        'assets/cards/theme_shadow.png',
+                        width: GameConstants.cardWidth,
+                        height: GameConstants.cardHeight,
+                        fit: BoxFit.fill,
+                        gaplessPlayback: true,
+                      ),
+                    ),
+                    Image.asset(
+                      'assets/cards/theme_front.png',
+                      width: GameConstants.cardWidth,
+                      height: GameConstants.cardHeight,
+                      fit: BoxFit.fill,
+                      gaplessPlayback: true,
+                    ),
+                  ],
+                ),
+              ),
             ),
-            rotationTurns: 0,
-            faceUp: false,
-            highlighted: controller.canHumanTapDrawPile,
-            eliminated: false,
-            onTap:
-                controller.canHumanTapDrawPile ? controller.drawHumanCard : null,
-          ),
+
+          // 3. Draw Pile top card (at `(cx - 50, cy)` after deal, or `(cx, cy)` during deal)
+          if (controller.topDrawCard != null)
+            _buildTableCard(
+              card: controller.topDrawCard!,
+              center: Offset(
+                controller.hudVisible ? cx - GameConstants.cardWidth / 2 : cx,
+                cy,
+              ),
+              rotationTurns: 0,
+              faceUp: false,
+              highlighted: controller.canHumanTapDrawPile,
+              eliminated: false,
+              onTap:
+                  controller.canHumanTapDrawPile ? controller.drawHumanCard : null,
+            ),
 
         // 4. All players' hand cards (keyed by card ID for smooth dealing & hand fan motion)
         for (var pIdx = 0; pIdx < players.length; pIdx++)
@@ -170,6 +210,7 @@ class GameScreen extends StatelessWidget {
             onCancel: onCancelExit,
           ),
       ],
+    ),
     );
   }
 
@@ -248,18 +289,21 @@ class GameScreen extends StatelessWidget {
     return AnimatedPositioned(
       key: ValueKey('card_${card.id}'),
       duration: const Duration(milliseconds: GameConstants.cardMoveMs),
-      curve: Curves.easeOut,
+      curve: Curves.easeOutCubic,
       left: center.dx - GameConstants.cardWidth / 2,
       top: center.dy - GameConstants.cardHeight / 2,
-      child: AnimatedRotation(
-        turns: rotationTurns,
-        duration: const Duration(milliseconds: GameConstants.cardMoveMs),
-        child: UnoCardWidget(
-          card: card,
-          faceUp: faceUp,
-          highlighted: highlighted,
-          eliminated: eliminated,
-          onTap: onTap,
+      child: RepaintBoundary(
+        child: AnimatedRotation(
+          turns: rotationTurns,
+          duration: const Duration(milliseconds: GameConstants.cardMoveMs),
+          curve: Curves.easeOutCubic,
+          child: UnoCardWidget(
+            card: card,
+            faceUp: faceUp,
+            highlighted: highlighted,
+            eliminated: eliminated,
+            onTap: onTap,
+          ),
         ),
       ),
     );

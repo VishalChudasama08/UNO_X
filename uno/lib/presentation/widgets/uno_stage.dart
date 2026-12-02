@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -5,7 +7,8 @@ import '../../audio/audio_service.dart';
 import '../../core/constants/game_constants.dart';
 import 'settings_hud.dart';
 
-/// Shared virtual-stage wrapper reproducing `uno_vertical`'s `background_p.png` + `768×1024` portrait stage.
+/// Shared virtual-stage wrapper reproducing `uno_vertical`'s `resizeGameFunc()`
+/// (`stageW = 768, stageH = 1024, contentW = 576, contentH = 900`).
 class UnoStage extends StatelessWidget {
   const UnoStage({
     super.key,
@@ -22,8 +25,35 @@ class UnoStage extends StatelessWidget {
   final bool showPopScrim;
   final VoidCallback? onExitPressed;
 
+  static StageGeometry computeGeometry(Size available) {
+    const stageW = GameConstants.portraitStageW; // 768
+    const stageH = GameConstants.portraitStageH; // 1024
+    const contentW = GameConstants.portraitContentW; // 576
+    const contentH = GameConstants.portraitContentH; // 900
+
+    var scale = math.min(available.width / contentW, available.height / contentH);
+    if (available.width > stageW && available.height > stageH) {
+      scale = math.min(available.width / stageW, available.height / stageH);
+    }
+    if (scale <= 0 || !scale.isFinite) {
+      scale = 1.0;
+    }
+
+    final scaledW = stageW * scale;
+    final scaledH = stageH * scale;
+    final left = (available.width - scaledW) / 2;
+    final top = (available.height - scaledH) / 2;
+
+    return StageGeometry(
+      scale: scale,
+      rect: Rect.fromLTWH(left, top, scaledW, scaledH),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
+    final safePadding = MediaQuery.paddingOf(context);
+
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: SystemUiOverlayStyle.light,
       child: Scaffold(
@@ -33,18 +63,24 @@ class UnoStage extends StatelessWidget {
             Image.asset(
               'assets/images/background_p.png',
               fit: BoxFit.cover,
+              gaplessPlayback: true,
             ),
-            if (showPopScrim)
-              _OuterPopScrim(safePadding: MediaQuery.paddingOf(context)),
+            if (showPopScrim) _OuterPopScrim(safePadding: safePadding),
             SafeArea(
               child: LayoutBuilder(
                 builder: (context, constraints) {
+                  final geom = computeGeometry(constraints.biggest);
                   return Stack(
                     fit: StackFit.expand,
+                    clipBehavior: Clip.none,
                     children: [
-                      Center(
+                      Positioned(
+                        left: geom.rect.left,
+                        top: geom.rect.top,
+                        width: geom.rect.width,
+                        height: geom.rect.height,
                         child: FittedBox(
-                          fit: BoxFit.contain,
+                          fit: BoxFit.fill,
                           child: SizedBox(
                             width: GameConstants.portraitStageW,
                             height: GameConstants.portraitStageH,
@@ -73,6 +109,12 @@ class UnoStage extends StatelessWidget {
   }
 }
 
+class StageGeometry {
+  const StageGeometry({required this.scale, required this.rect});
+  final double scale;
+  final Rect rect;
+}
+
 /// Extends `item_pop_p.png`'s `ARGB(77, 0, 0, 0)` scrim seamlessly into taller-screen margins.
 class _OuterPopScrim extends StatelessWidget {
   const _OuterPopScrim({required this.safePadding});
@@ -88,24 +130,12 @@ class _OuterPopScrim extends StatelessWidget {
               .clamp(0.0, double.infinity);
           final safeH = (constraints.maxHeight - safePadding.vertical)
               .clamp(0.0, double.infinity);
-          final fitted = applyBoxFit(
-            BoxFit.contain,
-            const Size(
-              GameConstants.portraitStageW,
-              GameConstants.portraitStageH,
-            ),
-            Size(safeW, safeH),
-          ).destination;
-          final stageRect = Rect.fromCenter(
-            center: Offset(
-              safePadding.left + safeW / 2,
-              safePadding.top + safeH / 2,
-            ),
-            width: fitted.width,
-            height: fitted.height,
+          final geom = UnoStage.computeGeometry(Size(safeW, safeH));
+          final globalRect = geom.rect.shift(
+            Offset(safePadding.left, safePadding.top),
           );
           return ClipPath(
-            clipper: _InverseRectClipper(stageRect),
+            clipper: _InverseRectClipper(globalRect),
             child: const ColoredBox(color: Color.fromARGB(77, 0, 0, 0)),
           );
         },

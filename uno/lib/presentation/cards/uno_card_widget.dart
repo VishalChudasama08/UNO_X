@@ -127,6 +127,7 @@ class _UnoCardWidgetState extends State<UnoCardWidget>
                     width: widget.width,
                     height: widget.height,
                     fit: BoxFit.fill,
+                    gaplessPlayback: true,
                   ),
                 ),
               ),
@@ -146,6 +147,7 @@ class _UnoCardWidgetState extends State<UnoCardWidget>
                   width: widget.width,
                   height: widget.height,
                   fit: BoxFit.fill,
+                  gaplessPlayback: true,
                 ),
               ),
             if (widget.eliminated)
@@ -154,6 +156,7 @@ class _UnoCardWidgetState extends State<UnoCardWidget>
                 width: widget.width,
                 height: widget.height,
                 fit: BoxFit.fill,
+                gaplessPlayback: true,
               ),
           ],
         );
@@ -181,6 +184,7 @@ class _UnoCardWidgetState extends State<UnoCardWidget>
       width: widget.width,
       height: widget.height,
       fit: BoxFit.fill,
+      gaplessPlayback: true,
     );
   }
 
@@ -195,12 +199,14 @@ class _UnoCardWidgetState extends State<UnoCardWidget>
             width: widget.width,
             height: widget.height,
             fit: BoxFit.fill,
+            gaplessPlayback: true,
           ),
         Image.asset(
           widget.card.faceAsset,
           width: widget.width,
           height: widget.height,
           fit: BoxFit.fill,
+          gaplessPlayback: true,
         ),
       ],
     );

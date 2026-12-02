@@ -26,24 +26,24 @@ class GameConstants {
   static const double landscapeMaxHandW = 500;
   static const double landscapeMaxHandH = 300;
 
-  // Exact TweenMax timing values (in milliseconds).
-  static const int cardMoveMs = 200;
-  static const int cardDealMs = 200;
-  static const int cardFlipHalfMs = 200;
-  static const int aiThinkMs = 1500;
+  // Snappy mobile animation & turn pacing values (in milliseconds).
+  static const int cardMoveMs = 180;
+  static const int cardDealMs = 130;
+  static const int cardFlipHalfMs = 150;
+  static const int aiThinkMs = 950;
   static const int aiPostDrawPlayMs = 200;
-  static const int lastCardCallTimerMs = 1000;
-  static const int playerReadyDelayMs = 1000;
-  static const int pageFadeMs = 500;
+  static const int lastCardCallTimerMs = 2000;
+  static const int playerReadyDelayMs = 150;
+  static const int pageFadeMs = 250;
   static const int blinkHalfMs = 300;
-  static const int statusFadeMs = 500;
-  static const int statusHoldMs = 1000;
-  static const int statusLockMs = 2500;
-  static const int roundWinLockMs = 3000;
-  static const int scorePanelHoldMs = 4000;
+  static const int statusFadeMs = 350;
+  static const int statusHoldMs = 900;
+  static const int statusLockMs = 1650;
+  static const int roundWinLockMs = 2200;
+  static const int scorePanelHoldMs = 3200;
   static const int trueSightRevealMs = 3000;
-  static const int colorRouletteStepMs = 100;
-  static const int colorRouletteFinalHoldMs = 1000;
+  static const int colorRouletteStepMs = 90;
+  static const int colorRouletteFinalHoldMs = 750;
 
   // Match defaults & options.
   static const int minPlayers = 2;

@@ -34,7 +34,7 @@ class TimingConfig {
   });
 
   static const standard = TimingConfig(
-    preDealPause: Duration(milliseconds: 500),
+    preDealPause: Duration(milliseconds: 260),
     cardDeal: Duration(milliseconds: GameConstants.cardDealMs),
     cardMove: Duration(milliseconds: GameConstants.cardMoveMs),
     aiThink: Duration(milliseconds: GameConstants.aiThinkMs),
@@ -50,7 +50,7 @@ class TimingConfig {
         Duration(milliseconds: GameConstants.lastCardCallTimerMs),
     scorePanelHold: Duration(milliseconds: GameConstants.scorePanelHoldMs),
     charityStep: Duration(milliseconds: 200),
-    postShufflePause: Duration(milliseconds: 1000),
+    postShufflePause: Duration(milliseconds: 700),
   );
 
   static const instant = TimingConfig(
@@ -134,6 +134,7 @@ class GameController {
 
   int _sessionToken = 0;
   bool _disposed = false;
+  Completer<void>? _unoCallCompleter;
 
   GameConfig get config => _config;
   List<CardModel> get drawPile => _deckManager.drawPile;
@@ -193,6 +194,7 @@ class GameController {
   /// Stops the active match cleanly (e.g., on Exit confirm).
   void stopMatch() {
     _sessionToken++;
+    _completeUnoWaiter();
     phase = GamePhase.idle;
     hudVisible = false;
     skippedPlayerBadge = null;
@@ -207,6 +209,15 @@ class GameController {
   void dispose() {
     _disposed = true;
     _sessionToken++;
+    _completeUnoWaiter();
+  }
+
+  void _completeUnoWaiter() {
+    final completer = _unoCallCompleter;
+    _unoCallCompleter = null;
+    if (completer != null && !completer.isCompleted) {
+      completer.complete();
+    }
   }
 
   Future<void> _startRound(int token) async {
@@ -325,6 +336,7 @@ class GameController {
     players[0].unoCalled = true;
     _emit(const SoundEvent(GameSound.call));
     _emit(const UnoCalledEvent(playerIndex: 0));
+    _completeUnoWaiter();
     _notify();
   }
 
@@ -631,14 +643,40 @@ class GameController {
       return;
     }
 
-    if (current.hand.length == 1 && !current.unoCalled) {
-      await _delay(_timing.lastCardCallTimer);
-      if (!_isValidSession(token)) return;
-      // Faithful `uno_vertical` v1.0 behavior: `checkCallPenalty` advances turn without penalty.
-      await _nextPlayerTurn(token, advance: true);
-      return;
+    if (current.hand.length == 1 && !current.unoCalled && !turn.penalty) {
+      if (_timing.lastCardCallTimer > Duration.zero) {
+        final completer = Completer<void>();
+        _unoCallCompleter = completer;
+        await Future.any([
+          completer.future,
+          Future<void>.delayed(_timing.lastCardCallTimer),
+        ]);
+        if (identical(_unoCallCompleter, completer)) {
+          _unoCallCompleter = null;
+        }
+        if (!_isValidSession(token)) return;
+      }
+
+      if (!current.unoCalled) {
+        // Missed UNO call -> apply 2-card penalty (`checkCallPenalty`, `game.js:2800-2805` & `uno/js/main.js`).
+        turn.penalty = true;
+        turn.penaltyCards = 2;
+        phase = GamePhase.animating;
+        _emit(const SoundEvent(GameSound.warning));
+        _emit(StatusBannerEvent(
+          statusKey: 'penalty',
+          title: current.name,
+          subtitle: 'PENALTY 2 CARDS',
+        ));
+        _notify();
+        await _delay(_timing.statusLock);
+        if (!_isValidSession(token)) return;
+        await _loopCardAction(token);
+        return;
+      }
     }
 
+    turn.penalty = false;
     await _nextPlayerTurn(token, advance: true);
   }
 

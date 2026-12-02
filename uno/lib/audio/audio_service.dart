@@ -19,7 +19,7 @@ class AudioService extends ChangeNotifier {
   AudioPlayer? _musicPlayer;
   final List<AudioPlayer> _sfxPool = <AudioPlayer>[];
   int _sfxPoolCursor = 0;
-  static const int _sfxPoolSize = 6;
+  static const int _sfxPoolSize = 8;
 
   bool _initialized = false;
   bool _disposed = false;
@@ -74,7 +74,10 @@ class AudioService extends ChangeNotifier {
         ..setReleaseMode(ReleaseMode.loop)
         ..setVolume(_effectiveMusicVolume);
       for (var i = 0; i < _sfxPoolSize; i++) {
-        _sfxPool.add(AudioPlayer()..setReleaseMode(ReleaseMode.stop));
+        final sfxPlayer = AudioPlayer()
+          ..setPlayerMode(PlayerMode.lowLatency)
+          ..setReleaseMode(ReleaseMode.stop);
+        _sfxPool.add(sfxPlayer);
       }
     }
     notifyListeners();

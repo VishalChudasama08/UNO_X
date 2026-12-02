@@ -38,6 +38,7 @@ class _UnoAppState extends State<UnoApp> with WidgetsBindingObserver {
   StatusBannerEvent? _activeStatusBanner;
   Timer? _bannerClearTimer;
   bool _showExitDialog = false;
+  bool _precached = false;
 
   @override
   void initState() {
@@ -53,6 +54,24 @@ class _UnoAppState extends State<UnoApp> with WidgetsBindingObserver {
       onEvent: _onGameEvent,
     );
     unawaited(_initAudio());
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (!_precached) {
+      _precached = true;
+      for (final path in const [
+        'assets/images/background_p.png',
+        'assets/images/logo_p.png',
+        'assets/images/item_options.png',
+        'assets/cards/theme_front.png',
+        'assets/cards/theme_shadow.png',
+        'assets/cards/theme_highlight.png',
+      ]) {
+        unawaited(precacheImage(AssetImage(path), context));
+      }
+    }
   }
 
   Future<void> _initAudio() async {
@@ -93,7 +112,7 @@ class _UnoAppState extends State<UnoApp> with WidgetsBindingObserver {
         _bannerClearTimer?.cancel();
         setState(() => _activeStatusBanner = event);
         _bannerClearTimer = Timer(
-          const Duration(milliseconds: 2100),
+          const Duration(milliseconds: GameConstants.statusLockMs),
           () {
             if (mounted) {
               setState(() => _activeStatusBanner = null);
