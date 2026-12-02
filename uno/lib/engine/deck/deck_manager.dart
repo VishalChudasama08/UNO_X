@@ -26,8 +26,9 @@ class DeckManager {
   /// to match `showDrawCard()` (`game.js:2099-2140`).
   CardModel? takeNextDrawCard({void Function()? onReshuffled}) {
     if (drawPile.length <= 1) {
+      final beforeCount = drawPile.length;
       recycleDiscardIntoDraw();
-      if (drawPile.isNotEmpty) {
+      if (drawPile.length > beforeCount) {
         onReshuffled?.call();
       }
     }
@@ -37,12 +38,16 @@ class DeckManager {
     return drawPile.removeAt(0);
   }
 
-  /// Moves all discard cards except the top 2 back to `drawPile` and shuffles.
+  /// Moves discard cards back to `drawPile` and shuffles.
+  /// Preserves the top 2 discard cards when available (matching `uno_vertical`),
+  /// and falls back to preserving only the top 1 active card when `drawPile`
+  /// hits 0 so no final drawable card remains trapped.
   void recycleDiscardIntoDraw() {
-    if (discardPile.length <= 2) {
+    final keepTop = drawPile.isEmpty ? 1 : 2;
+    if (discardPile.length <= keepTop) {
       return;
     }
-    final recycleCount = discardPile.length - 2;
+    final recycleCount = discardPile.length - keepTop;
     for (var i = 0; i < recycleCount; i++) {
       drawPile.add(discardPile.removeAt(0));
     }

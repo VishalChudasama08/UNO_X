@@ -344,6 +344,7 @@ class GameController {
   Future<void> selectHumanColor(CardColor color) async {
     final token = _sessionToken;
     if (phase != GamePhase.pickingColor || turn.currentPlayer != 0) return;
+    phase = GamePhase.animating;
     await _resolvePickedColor(token, color);
   }
 
@@ -373,6 +374,7 @@ class GameController {
     phase = GamePhase.animating;
     turn.played = true;
     turn.actionEnabled = false;
+    turn.emptyDeckPassStreak = 0;
     match.count++;
 
     players[playerIndex].hand.remove(card);
@@ -428,6 +430,10 @@ class GameController {
     turn.drawCardsTotal = 0;
 
     if (players[turn.currentPlayer].hand.isEmpty) {
+      if (cardType == CardType.draw2 || cardType == CardType.wilddraw4) {
+        await _dealFinalCardDrawPenalty(token, cardType);
+        if (!_isValidSession(token)) return;
+      }
       await _handleRoundWin(token, statusKey: 'emptycards', subtitle: 'NO CARDS LEFT');
       return;
     }
@@ -436,6 +442,19 @@ class GameController {
         token,
         statusKey: 'nomoreplayers',
         subtitle: 'NO MORE PLAYERS',
+      );
+      return;
+    }
+    if (turn.emptyDeckPassStreak >= activePlayerCount &&
+        _deckManager.drawPile.isEmpty &&
+        _deckManager.discardPile.length <= 1) {
+      final activePlayers = players.where((p) => p.active).toList()
+        ..sort((a, b) => a.handPoints.compareTo(b.handPoints));
+      turn.currentPlayer = activePlayers.first.index;
+      await _handleRoundWin(
+        token,
+        statusKey: 'stalemate',
+        subtitle: 'NO CARDS TO PLAY',
       );
       return;
     }
@@ -514,6 +533,49 @@ class GameController {
         turn.frozenSkip = true;
         turn.frozenResetPlayer = turn.currentPlayer;
         await _showCardActionBanner(token, cardType);
+    }
+  }
+
+  Future<void> _dealFinalCardDrawPenalty(int token, CardType cardType) async {
+    final drawCount = cardType == CardType.wilddraw4 ? 4 : 2;
+    final victimIdx = TurnOrderResolver.findNextActivePlayer(
+      currentPlayer: turn.currentPlayer,
+      players: players,
+      isReversed: turn.reverse,
+    );
+    if (victimIdx == turn.currentPlayer) return;
+
+    phase = GamePhase.animating;
+    _emit(const SoundEvent(GameSound.action));
+    _emit(StatusBannerEvent(
+      statusKey: cardType.name,
+      title: '',
+      subtitle: cardType.bannerText,
+      cardType: cardType,
+    ));
+    _notify();
+    await _delay(_timing.statusLock);
+    if (!_isValidSession(token)) return;
+
+    for (var i = 0; i < drawCount; i++) {
+      final drawn = _deckManager.takeNextDrawCard(
+        onReshuffled: () => _emit(const SoundEvent(GameSound.cardShuffle)),
+      );
+      if (drawn == null) break;
+      players[victimIdx].hand.add(drawn);
+      players[victimIdx].unoCalled = false;
+      _emit(const SoundEvent(GameSound.cardDeal));
+      if (victimIdx == 0) {
+        _emit(const SoundEvent(GameSound.cardFlip));
+      }
+      _emit(CardDrawnEvent(
+        playerIndex: victimIdx,
+        card: drawn,
+        revealToHuman: victimIdx == 0,
+      ));
+      _notify();
+      await _delay(_timing.cardDeal);
+      if (!_isValidSession(token)) return;
     }
   }
 
@@ -597,6 +659,19 @@ class GameController {
         token,
         statusKey: 'nomoreplayers',
         subtitle: 'NO MORE PLAYERS',
+      );
+      return;
+    }
+    if (turn.emptyDeckPassStreak >= activePlayerCount &&
+        _deckManager.drawPile.isEmpty &&
+        _deckManager.discardPile.length <= 1) {
+      final activePlayers = players.where((p) => p.active).toList()
+        ..sort((a, b) => a.handPoints.compareTo(b.handPoints));
+      turn.currentPlayer = activePlayers.first.index;
+      await _handleRoundWin(
+        token,
+        statusKey: 'stalemate',
+        subtitle: 'NO CARDS TO PLAY',
       );
       return;
     }
@@ -849,6 +924,7 @@ class GameController {
       turn.giveCard = false;
       turn.actionEnabled = false;
       turn.played = true;
+      phase = GamePhase.animating;
       await _checkRoundEnd(token);
     }
   }
@@ -1043,6 +1119,7 @@ class GameController {
         if (turn.drawCount >= 1) {
           turn.drawCardEnabled = false;
           match.active = false;
+          _updateEmptyDeckPassStreak();
           await _checkRoundEnd(token);
           return;
         }
@@ -1069,6 +1146,7 @@ class GameController {
           return;
         }
         if (turn.drawCount >= 1) {
+          _updateEmptyDeckPassStreak();
           await _checkRoundEnd(token);
           return;
         }
@@ -1101,6 +1179,7 @@ class GameController {
       onReshuffled: () => _emit(const SoundEvent(GameSound.cardShuffle)),
     );
     if (drawn != null) {
+      turn.emptyDeckPassStreak = 0;
       players[turn.currentPlayer].hand.add(drawn);
       _emit(const SoundEvent(GameSound.cardDeal));
       if (turn.currentPlayer == 0) {
@@ -1119,11 +1198,19 @@ class GameController {
     turn.animating = false;
   }
 
+  void _updateEmptyDeckPassStreak() {
+    if (_deckManager.drawPile.isEmpty && _deckManager.discardPile.length <= 1) {
+      turn.emptyDeckPassStreak++;
+    } else {
+      turn.emptyDeckPassStreak = 0;
+    }
+  }
+
   void _setSkipBadge({required bool forNextPlayer}) {
     if (forNextPlayer && match.count != 0) {
-      skippedPlayerBadge = TurnOrderResolver.findNextPlayer(
+      skippedPlayerBadge = TurnOrderResolver.findNextActivePlayer(
         currentPlayer: turn.currentPlayer,
-        playerCount: players.length,
+        players: players,
         isReversed: turn.reverse,
       );
     } else {

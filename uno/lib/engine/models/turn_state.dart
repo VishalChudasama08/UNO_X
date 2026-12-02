@@ -73,6 +73,7 @@ class TurnState {
   bool frozenColor = false;
   int frozenResetPlayer = -1;
   bool frozenSkip = false;
+  int emptyDeckPassStreak = 0;
   CardType? lastCardType;
   final List<TurnQueueAction> queue = [];
 
@@ -108,6 +109,7 @@ class TurnState {
     frozenColor = false;
     frozenResetPlayer = -1;
     frozenSkip = false;
+    emptyDeckPassStreak = 0;
     lastCardType = null;
     queue.clear();
   }
