@@ -43,4 +43,19 @@ class RoundScoreResult {
   final int pointsEarned;
   final int newWinnerTotal;
   final bool matchEnded;
+
+  Map<String, dynamic> toJson() => {
+        'winnerIndex': winnerIndex,
+        'pointsEarned': pointsEarned,
+        'newWinnerTotal': newWinnerTotal,
+        'matchEnded': matchEnded,
+      };
+
+  static RoundScoreResult fromJson(Map<String, dynamic> json) =>
+      RoundScoreResult(
+        winnerIndex: (json['winnerIndex'] as num).toInt(),
+        pointsEarned: (json['pointsEarned'] as num).toInt(),
+        newWinnerTotal: (json['newWinnerTotal'] as num).toInt(),
+        matchEnded: json['matchEnded'] as bool,
+      );
 }

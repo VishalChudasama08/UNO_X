@@ -35,4 +35,29 @@ class PlayerState {
     active = true;
     unoCalled = false;
   }
+
+  Map<String, dynamic> toJson() => {
+        'index': index,
+        'name': name,
+        'isHuman': isHuman,
+        'score': score,
+        'active': active,
+        'unoCalled': unoCalled,
+        'hand': [for (final c in hand) c.toJson()],
+      };
+
+  static PlayerState fromJson(Map<String, dynamic> json) {
+    final handList = (json['hand'] as List<dynamic>)
+        .map((e) => CardModel.fromJson(e as Map<String, dynamic>))
+        .toList();
+    return PlayerState(
+      index: (json['index'] as num).toInt(),
+      name: json['name'] as String,
+      isHuman: json['isHuman'] as bool,
+      score: (json['score'] as num).toInt(),
+      active: json['active'] as bool,
+      unoCalled: json['unoCalled'] as bool,
+      hand: handList,
+    );
+  }
 }

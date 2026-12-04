@@ -134,7 +134,11 @@ class GameController {
 
   int _sessionToken = 0;
   bool _disposed = false;
+  bool _paused = false;
   Completer<void>? _unoCallCompleter;
+  Completer<void>? _pauseCompleter;
+
+  bool get isPaused => _paused;
 
   GameConfig get config => _config;
   List<CardModel> get drawPile => _deckManager.drawPile;
@@ -191,9 +195,234 @@ class GameController {
     await _startRound(token);
   }
 
+  /// Pauses or resumes active controller timers without mutating turn state.
+  void setPaused(bool paused) {
+    if (_disposed || _paused == paused) return;
+    _paused = paused;
+    if (paused) {
+      _pauseCompleter ??= Completer<void>();
+    } else {
+      final completer = _pauseCompleter;
+      _pauseCompleter = null;
+      if (completer != null && !completer.isCompleted) {
+        completer.complete();
+      }
+    }
+    _notify();
+  }
+
+  /// Exports complete serializable game-engine state for offline persistence.
+  Map<String, dynamic>? exportSnapshot() {
+    if (phase == GamePhase.idle ||
+        phase == GamePhase.matchComplete ||
+        players.isEmpty) {
+      return null;
+    }
+    return {
+      'version': 1,
+      'config': {
+        'playerCount': _config.playerCount,
+        'goalPointIndex': _config.goalPointIndex,
+        'mode': _config.mode.name,
+      },
+      'phase': phase.name,
+      'hudVisible': hudVisible,
+      'drawPile': [for (final c in _deckManager.drawPile) c.toJson()],
+      'discardPile': [for (final c in _deckManager.discardPile) c.toJson()],
+      'players': [for (final p in players) p.toJson()],
+      'match': match.toJson(),
+      'turn': turn.toJson(),
+      if (skippedPlayerBadge != null) 'skippedPlayerBadge': skippedPlayerBadge,
+      if (lockedTargetPlayerBadge != null)
+        'lockedTargetPlayerBadge': lockedTargetPlayerBadge,
+      if (revealedOpponentIndex != null)
+        'revealedOpponentIndex': revealedOpponentIndex,
+      if (guidePrompt != null) 'guidePrompt': guidePrompt,
+      if (lastRoundResult != null) 'lastRoundResult': lastRoundResult!.toJson(),
+    };
+  }
+
+  /// Restores an interrupted match safely, repairing any mid-animation phase.
+  bool restoreFromSnapshot(
+    Map<String, dynamic> data, {
+    bool resumeLoops = true,
+  }) {
+    if (_disposed) return false;
+    try {
+      final cfgMap = data['config'] as Map<String, dynamic>;
+      final modeName = cfgMap['mode'] as String;
+      final restoredMode = GameMode.values.byName(modeName);
+      final restoredConfig = GameConfig(
+        playerCount: (cfgMap['playerCount'] as num).toInt().clamp(
+              GameConstants.minPlayers,
+              GameConstants.maxPlayers,
+            ),
+        goalPointIndex: (cfgMap['goalPointIndex'] as num).toInt().clamp(
+              0,
+              GameConstants.goalPointOptions.length - 1,
+            ),
+        mode: restoredMode == GameMode.unoX ? GameMode.classic : restoredMode,
+      );
+
+      final savedPhase = GamePhase.values.byName(data['phase'] as String);
+      if (savedPhase == GamePhase.idle ||
+          savedPhase == GamePhase.matchComplete) {
+        return false;
+      }
+
+      final restoredPlayers = (data['players'] as List<dynamic>)
+          .map((e) => PlayerState.fromJson(e as Map<String, dynamic>))
+          .toList();
+      if (restoredPlayers.length != restoredConfig.playerCount) {
+        return false;
+      }
+
+      final restoredDraw = (data['drawPile'] as List<dynamic>)
+          .map((e) => CardModel.fromJson(e as Map<String, dynamic>))
+          .toList();
+      final restoredDiscard = (data['discardPile'] as List<dynamic>)
+          .map((e) => CardModel.fromJson(e as Map<String, dynamic>))
+          .toList();
+
+      _sessionToken++;
+      final token = _sessionToken;
+      _paused = false;
+      final pauseComp = _pauseCompleter;
+      _pauseCompleter = null;
+      if (pauseComp != null && !pauseComp.isCompleted) pauseComp.complete();
+      _completeUnoWaiter();
+
+      _config = restoredConfig;
+      players
+        ..clear()
+        ..addAll(restoredPlayers);
+      _deckManager.drawPile
+        ..clear()
+        ..addAll(restoredDraw);
+      _deckManager.discardPile
+        ..clear()
+        ..addAll(restoredDiscard);
+
+      match.applyJson(data['match'] as Map<String, dynamic>);
+      turn.applyJson(data['turn'] as Map<String, dynamic>);
+      if (turn.currentPlayer < 0 || turn.currentPlayer >= players.length) {
+        turn.currentPlayer = 0;
+      }
+
+      hudVisible = data['hudVisible'] as bool? ?? true;
+      skippedPlayerBadge = (data['skippedPlayerBadge'] as num?)?.toInt();
+      lockedTargetPlayerBadge =
+          (data['lockedTargetPlayerBadge'] as num?)?.toInt();
+      revealedOpponentIndex = (data['revealedOpponentIndex'] as num?)?.toInt();
+      rouletteHighlightedColorIndex = null;
+      guidePrompt = data['guidePrompt'] as String?;
+      final lrJson = data['lastRoundResult'] as Map<String, dynamic>?;
+      lastRoundResult =
+          lrJson == null ? null : RoundScoreResult.fromJson(lrJson);
+
+      // Normalize transient phase immediately before async continuation.
+      if (savedPhase == GamePhase.animating) {
+        phase = GamePhase.turnWaiting;
+      } else {
+        phase = savedPhase;
+      }
+      if (phase == GamePhase.turnWaiting && turn.currentPlayer == 0 && !turn.played) {
+        turn.actionEnabled = true;
+      }
+      _notify();
+
+      if (resumeLoops) {
+        unawaited(_resumeRestoredState(token, savedPhase));
+      }
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<void> _resumeRestoredState(int token, GamePhase savedPhase) async {
+    await Future<void>.delayed(Duration.zero);
+    if (!_isValidSession(token)) return;
+
+    if (savedPhase == GamePhase.dealing || _deckManager.discardPile.isEmpty) {
+      // Top up any partial deal deterministically and flip an opening discard.
+      for (var cardIdx = 0; cardIdx < GameConstants.initialHandSize; cardIdx++) {
+        for (var pIdx = 0; pIdx < players.length; pIdx++) {
+          if (players[pIdx].hand.length <= cardIdx &&
+              _deckManager.drawPile.isNotEmpty) {
+            players[pIdx].hand.add(_deckManager.drawPile.removeAt(0));
+          }
+        }
+      }
+      await _flipOpeningDiscardCard(token);
+      return;
+    }
+
+    hudVisible = true;
+    switch (savedPhase) {
+      case GamePhase.idle:
+      case GamePhase.matchComplete:
+        return;
+      case GamePhase.dealing:
+        return;
+      case GamePhase.pickingColor:
+        if (turn.currentPlayer == 0) {
+          phase = GamePhase.pickingColor;
+          _notify();
+        } else {
+          await _enterColorPicker(token);
+        }
+      case GamePhase.targetingPlayer:
+        if (turn.currentPlayer == 0) {
+          phase = GamePhase.targetingPlayer;
+          _notify();
+        } else {
+          await _enterTargetSelection(token);
+        }
+      case GamePhase.selectingCharityCards:
+        if (turn.currentPlayer == 0) {
+          phase = GamePhase.selectingCharityCards;
+          _notify();
+        } else {
+          await _autoGiveCharityCards(token);
+        }
+      case GamePhase.trueSightRevealing:
+        await _delay(_timing.trueSightReveal);
+        if (!_isValidSession(token)) return;
+        revealedOpponentIndex = null;
+        lockedTargetPlayerBadge = null;
+        _notify();
+        await _checkRoundEnd(token);
+      case GamePhase.roundSummary:
+        if (lastRoundResult?.matchEnded == true) {
+          phase = GamePhase.matchComplete;
+          _notify();
+        } else {
+          await _delay(_timing.scorePanelHold);
+          if (!_isValidSession(token)) return;
+          await _startRound(token);
+        }
+      case GamePhase.turnWaiting:
+      case GamePhase.animating:
+        if (players[turn.currentPlayer].hand.isEmpty) {
+          await _checkDiscardCard(token, turn.lastCardType ?? match.type);
+          return;
+        }
+        if (turn.played) {
+          await _checkRoundEnd(token);
+          return;
+        }
+        await _loopCardAction(token);
+    }
+  }
+
   /// Stops the active match cleanly (e.g., on Exit confirm).
   void stopMatch() {
     _sessionToken++;
+    _paused = false;
+    final pauseComp = _pauseCompleter;
+    _pauseCompleter = null;
+    if (pauseComp != null && !pauseComp.isCompleted) pauseComp.complete();
     _completeUnoWaiter();
     phase = GamePhase.idle;
     hudVisible = false;
@@ -209,6 +438,10 @@ class GameController {
   void dispose() {
     _disposed = true;
     _sessionToken++;
+    _paused = false;
+    final pauseComp = _pauseCompleter;
+    _pauseCompleter = null;
+    if (pauseComp != null && !pauseComp.isCompleted) pauseComp.complete();
     _completeUnoWaiter();
   }
 
@@ -724,7 +957,7 @@ class GameController {
         _unoCallCompleter = completer;
         await Future.any([
           completer.future,
-          Future<void>.delayed(_timing.lastCardCallTimer),
+          _waitCancellableDuration(_timing.lastCardCallTimer, token, completer),
         ]);
         if (identical(_unoCallCompleter, completer)) {
           _unoCallCompleter = null;
@@ -1221,12 +1454,58 @@ class GameController {
 
   bool _isValidSession(int token) => !_disposed && token == _sessionToken;
 
+  Future<void> _waitWhilePaused() async {
+    while (_paused && !_disposed) {
+      final c = _pauseCompleter;
+      if (c != null) {
+        await c.future;
+      } else {
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+      }
+    }
+  }
+
+  Future<void> _waitCancellableDuration(
+    Duration duration,
+    int token,
+    Completer<void> completer,
+  ) async {
+    var remainingMs = duration.inMilliseconds;
+    const stepMs = 80;
+    while (remainingMs > 0 && _isValidSession(token) && !completer.isCompleted) {
+      await _waitWhilePaused();
+      if (!_isValidSession(token) || completer.isCompleted) return;
+      final chunk = remainingMs < stepMs ? remainingMs : stepMs;
+      await Future<void>.delayed(Duration(milliseconds: chunk));
+      if (!_paused) {
+        remainingMs -= chunk;
+      }
+    }
+  }
+
   Future<void> _delay(Duration duration) async {
+    if (_paused) await _waitWhilePaused();
     if (duration == Duration.zero) {
       await Future<void>.delayed(Duration.zero);
       return;
     }
-    await Future<void>.delayed(duration);
+    var remainingMs = duration.inMilliseconds;
+    const stepMs = 100;
+    if (remainingMs <= stepMs) {
+      await Future<void>.delayed(duration);
+      if (_paused) await _waitWhilePaused();
+      return;
+    }
+    final token = _sessionToken;
+    while (remainingMs > 0 && _isValidSession(token)) {
+      if (_paused) await _waitWhilePaused();
+      if (!_isValidSession(token)) return;
+      final chunk = remainingMs < stepMs ? remainingMs : stepMs;
+      await Future<void>.delayed(Duration(milliseconds: chunk));
+      if (!_paused) {
+        remainingMs -= chunk;
+      }
+    }
   }
 
   void _emit(GameEvent event) => _onEvent?.call(event);

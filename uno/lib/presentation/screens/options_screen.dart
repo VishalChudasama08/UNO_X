@@ -24,14 +24,29 @@ class OptionsScreen extends StatefulWidget {
   final VoidCallback onStartGame;
 
   @override
-  State<OptionsScreen> createState() => _OptionsScreenState();
+  State<OptionsScreen> createState() => OptionsScreenState();
 }
 
-class _OptionsScreenState extends State<OptionsScreen> {
+class OptionsScreenState extends State<OptionsScreen> {
   int _page = 1; // 1 = Players & Goal, 2 = Mode Selection, 3 = How to Play
   int _lastOptionPage = 2;
   int _tutorialPage = 1;
   bool _unoXNotice = false;
+
+  /// Handles Android system Back step-by-step across Options & Tutorial pages.
+  bool handleBack() {
+    if (_page == 3) {
+      widget.onButtonSound();
+      _goToPage(_lastOptionPage);
+      return true;
+    }
+    if (_page == 2) {
+      widget.onButtonSound();
+      _goToPage(1);
+      return true;
+    }
+    return false;
+  }
 
   int get _tutorialMaxPages => switch (widget.config.mode) {
         GameMode.classic => 10,

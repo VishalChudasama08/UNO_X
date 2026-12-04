@@ -17,7 +17,7 @@ import '../overlays/score_board_overlay.dart';
 import '../widgets/horizontal_sprite_frame.dart';
 import '../widgets/player_seat_widget.dart';
 
-/// Faithful recreation of `uno_vertical` `'game'` table, seats, cards, and overlays.
+/// Responsive native gameplay table with dynamic safe-area hand fitting.
 class GameScreen extends StatelessWidget {
   const GameScreen({
     super.key,
@@ -36,13 +36,43 @@ class GameScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    const w = GameConstants.portraitStageW; // 768
-    const h = GameConstants.portraitStageH; // 1024
-    const cx = w / 2;
-    const cy = h / 2;
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final rawW = constraints.maxWidth > 0
+            ? constraints.maxWidth
+            : GameConstants.portraitContentW;
+        final rawH = constraints.maxHeight > 0
+            ? constraints.maxHeight
+            : GameConstants.portraitStageH;
 
+        final scale = math.min(rawW / 576.0, rawH / 760.0);
+        final w = rawW / scale;
+        final h = rawH / scale;
+
+        return FittedBox(
+          fit: BoxFit.fill,
+          child: SizedBox(
+            width: w,
+            height: h,
+            child: _buildTable(w, h),
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _buildTable(double w, double h) {
     final players = controller.players;
-    final seatLayouts = _seatLayoutsFor(players.length, w, h);
+    final geometry = _TableGeometry.compute(
+      w: w,
+      h: h,
+      players: players,
+    );
+    final cx = geometry.tableCenter.dx;
+    final cy = geometry.tableCenter.dy;
+    final pileCardW = geometry.pileCardWidth;
+    final pileCardH = geometry.pileCardHeight;
+
     final playableIds = {
       for (final c in controller.humanPlayableCards) c.id,
     };
@@ -50,130 +80,138 @@ class GameScreen extends StatelessWidget {
         controller.phase == GamePhase.selectingCharityCards &&
             controller.turn.currentPlayer == 0;
 
-    return SizedBox.expand(
-      child: Stack(
-        fit: StackFit.expand,
-        clipBehavior: Clip.none,
-        children: [
-          // 1. Player seat HUDs (only mounted once hudVisible, never returning unpositioned shrink)
-          if (controller.hudVisible)
-            for (var i = 0; i < players.length; i++)
-              Positioned.fill(
-                child: PlayerSeatChrome(
-                  player: players[i],
-                  seatCenter: seatLayouts[i].center,
-                  direction: seatLayouts[i].direction,
-                  isCurrentTurn: controller.turn.currentPlayer == i &&
-                      controller.phase != GamePhase.dealing &&
-                      controller.phase != GamePhase.roundSummary,
-                  isReversed: controller.turn.reverse,
-                  hudVisible: controller.hudVisible,
-                  showCallButton: i == 0 && controller.hudVisible,
-                  showAimButton: controller.phase == GamePhase.targetingPlayer &&
-                      controller.turn.currentPlayer == 0 &&
-                      i != 0 &&
-                      players[i].active,
-                  showTargetBadge: controller.lockedTargetPlayerBadge == i,
-                  showSkipBadge: controller.skippedPlayerBadge == i,
-                  onCallUno: i == 0 ? controller.callHumanUno : null,
-                  onTapAim: i != 0 ? () => controller.selectHumanTarget(i) : null,
-                ),
-              ),
-
-          // 2. Active Color Indicator (`itemColors` + `itemFrozen` below central piles)
-          if (controller.hudVisible && controller.match.color != null)
-            Positioned(
-              left: cx - 35,
-              top: cy + 125 - 35,
-              width: 70,
-              height: 70,
-              child: IgnorePointer(
-                child: _ColorIndicatorPulse(
-                  color: controller.match.lastColor ?? controller.match.color!,
-                  isFrozen: controller.turn.frozenColor,
-                ),
+    return Stack(
+      fit: StackFit.expand,
+      clipBehavior: Clip.none,
+      children: [
+        // 1. Player seat HUDs (stats bar, UNO badge, direction arrow)
+        if (controller.hudVisible)
+          for (var i = 0; i < players.length; i++)
+            Positioned.fill(
+              child: PlayerSeatChrome(
+                player: players[i],
+                seatCenter: geometry.seats[i].center,
+                direction: geometry.seats[i].direction,
+                statsPosOverride: geometry.seats[i].statsPos,
+                badgePosOverride: geometry.seats[i].badgePos,
+                arrowPosOverride: geometry.seats[i].arrowPos,
+                barLength: geometry.seats[i].barLength,
+                isCurrentTurn: controller.turn.currentPlayer == i &&
+                    controller.phase != GamePhase.dealing &&
+                    controller.phase != GamePhase.roundSummary,
+                isReversed: controller.turn.reverse,
+                hudVisible: controller.hudVisible,
+                showCallButton: i == 0 && controller.hudVisible,
+                showAimButton: controller.phase == GamePhase.targetingPlayer &&
+                    controller.turn.currentPlayer == 0 &&
+                    i != 0 &&
+                    players[i].active,
+                showTargetBadge: controller.lockedTargetPlayerBadge == i,
+                showSkipBadge: controller.skippedPlayerBadge == i,
+                onCallUno: i == 0 ? controller.callHumanUno : null,
+                onTapAim: i != 0 ? () => controller.selectHumanTarget(i) : null,
               ),
             ),
 
-          // 2a. Live Draw Pile and Discard Pile card counts above each pile
-          if (controller.hudVisible) ...[
-            _PileCountBadge(
-              centerX: cx - GameConstants.cardWidth / 2,
-              bottomY: cy - GameConstants.cardHeight / 2 - 8,
-              count: controller.drawPile.length,
+        // 2. Active Color Indicator below central piles
+        if (controller.hudVisible && controller.match.color != null)
+          Positioned(
+            left: cx - 32,
+            top: cy + pileCardH / 2 + 16,
+            width: 64,
+            height: 64,
+            child: IgnorePointer(
+              child: _ColorIndicatorPulse(
+                color: controller.match.lastColor ?? controller.match.color!,
+                isFrozen: controller.turn.frozenColor,
+              ),
             ),
-            _PileCountBadge(
-              centerX: cx + GameConstants.cardWidth / 2,
-              bottomY: cy - GameConstants.cardHeight / 2 - 8,
-              count: controller.discardPile.length,
-            ),
-          ],
+          ),
 
-          // 2b. Stationary deck backing card while dealing/playing so center stack stays visible
-          if (controller.drawPile.length > 1)
-            Positioned(
-              left: (controller.hudVisible ? cx - GameConstants.cardWidth / 2 : cx) -
-                  GameConstants.cardWidth / 2,
-              top: cy - GameConstants.cardHeight / 2,
-              child: IgnorePointer(
-                child: Stack(
-                  clipBehavior: Clip.none,
-                  children: [
-                    Transform.translate(
-                      offset: const Offset(
-                        GameConstants.cardShadowX,
-                        GameConstants.cardShadowY,
-                      ),
-                      child: Image.asset(
-                        'assets/cards/theme_shadow.png',
-                        width: GameConstants.cardWidth,
-                        height: GameConstants.cardHeight,
-                        fit: BoxFit.fill,
-                        gaplessPlayback: true,
-                      ),
+        // 2a. Live Draw Pile and Discard Pile counts directly above each pile
+        if (controller.hudVisible) ...[
+          _PileCountBadge(
+            centerX: cx - pileCardW / 2 - 4,
+            bottomY: cy - pileCardH / 2 - 8,
+            count: controller.drawPile.length,
+          ),
+          _PileCountBadge(
+            centerX: cx + pileCardW / 2 + 4,
+            bottomY: cy - pileCardH / 2 - 8,
+            count: controller.discardPile.length,
+          ),
+        ],
+
+        // 2b. Stationary deck backing card (`uno_card_back_side.png`)
+        if (controller.drawPile.length > 1)
+          Positioned(
+            left: (controller.hudVisible ? cx - pileCardW / 2 - 4 : cx) -
+                pileCardW / 2,
+            top: cy - pileCardH / 2,
+            child: IgnorePointer(
+              child: Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  Transform.translate(
+                    offset: Offset(
+                      GameConstants.cardShadowX * (pileCardW / GameConstants.cardWidth),
+                      GameConstants.cardShadowY * (pileCardW / GameConstants.cardWidth),
                     ),
-                    Image.asset(
-                      'assets/cards/uno_card_back_side.png',
-                      width: GameConstants.cardWidth,
-                      height: GameConstants.cardHeight,
+                    child: Image.asset(
+                      'assets/cards/theme_shadow.png',
+                      width: pileCardW,
+                      height: pileCardH,
                       fit: BoxFit.fill,
                       gaplessPlayback: true,
                     ),
-                  ],
-                ),
+                  ),
+                  Image.asset(
+                    'assets/cards/uno_card_back_side.png',
+                    width: pileCardW,
+                    height: pileCardH,
+                    fit: BoxFit.fill,
+                    gaplessPlayback: true,
+                  ),
+                ],
               ),
             ),
+          ),
 
-          // 3. Draw Pile top card (at `(cx - 50, cy)` after deal, or `(cx, cy)` during deal)
-          if (controller.topDrawCard != null)
-            _buildTableCard(
-              card: controller.topDrawCard!,
-              center: Offset(
-                controller.hudVisible ? cx - GameConstants.cardWidth / 2 : cx,
-                cy,
-              ),
-              rotationTurns: 0,
-              faceUp: false,
-              highlighted: controller.canHumanTapDrawPile,
-              eliminated: false,
-              onTap:
-                  controller.canHumanTapDrawPile ? controller.drawHumanCard : null,
+        // 3. Draw Pile top card
+        if (controller.topDrawCard != null)
+          _buildTableCard(
+            card: controller.topDrawCard!,
+            center: Offset(
+              controller.hudVisible ? cx - pileCardW / 2 - 4 : cx,
+              cy,
             ),
+            cardWidth: pileCardW,
+            cardHeight: pileCardH,
+            rotationTurns: 0,
+            faceUp: false,
+            highlighted: controller.canHumanTapDrawPile,
+            eliminated: false,
+            onTap: controller.canHumanTapDrawPile
+                ? controller.drawHumanCard
+                : null,
+          ),
 
-        // 4. All players' hand cards (keyed by card ID for smooth dealing & hand fan motion)
+        // 4. All players' hand cards (dynamic responsive safe-area fit)
         for (var pIdx = 0; pIdx < players.length; pIdx++)
           ..._buildHandCards(
             player: players[pIdx],
-            layout: seatLayouts[pIdx],
+            seat: geometry.seats[pIdx],
             playableIds: playableIds,
             isCharityHumanSelecting: isCharityHumanSelecting,
           ),
 
-        // 5. Discard Pile top card (kept above hands while animating in)
+        // 5. Discard Pile top card(s)
         if (controller.discardPile.length >= 2)
           _buildTableCard(
             card: controller.discardPile[controller.discardPile.length - 2],
-            center: Offset(cx + GameConstants.cardWidth / 2, cy),
+            center: Offset(cx + pileCardW / 2 + 4, cy),
+            cardWidth: pileCardW,
+            cardHeight: pileCardH,
             rotationTurns: 0,
             faceUp: true,
             highlighted: false,
@@ -182,7 +220,9 @@ class GameScreen extends StatelessWidget {
         if (controller.topDiscardCard != null)
           _buildTableCard(
             card: controller.topDiscardCard!,
-            center: Offset(cx + GameConstants.cardWidth / 2, cy),
+            center: Offset(cx + pileCardW / 2 + 4, cy),
+            cardWidth: pileCardW,
+            cardHeight: pileCardH,
             rotationTurns: 0,
             faceUp: true,
             highlighted: false,
@@ -195,10 +235,16 @@ class GameScreen extends StatelessWidget {
             isHumanPicking: controller.turn.currentPlayer == 0,
             rouletteHighlightedIndex: controller.rouletteHighlightedColorIndex,
             onColorSelected: controller.selectHumanColor,
+            stageWidth: w,
+            stageHeight: geometry.tableHeight,
           ),
 
-        // 7. Guide Pill (`TARGET A PLAYER`, `SELECT TWO CARDS`, etc.)
-        GuidePill(text: controller.guidePrompt),
+        // 7. Guide Pill
+        GuidePill(
+          text: controller.guidePrompt,
+          stageWidth: w,
+          stageHeight: geometry.tableHeight,
+        ),
 
         // 8. Action Status Banner
         if (activeStatusBanner != null)
@@ -207,50 +253,49 @@ class GameScreen extends StatelessWidget {
               '${activeStatusBanner!.statusKey}_${controller.match.count}_${controller.turn.currentPlayer}',
             ),
             event: activeStatusBanner!,
+            stageWidth: w,
+            stageHeight: geometry.tableHeight,
           ),
 
-        // 9. Round Score Panel
+        // 9. Round Score Panel (zero gap above status ribbon)
         if (controller.phase == GamePhase.roundSummary &&
             controller.lastRoundResult != null)
           ScoreBoardOverlay(
             players: controller.players,
             goalPoints: controller.config.goalPoints,
             roundResult: controller.lastRoundResult!,
+            stageWidth: w,
+            stageHeight: geometry.tableHeight,
           ),
 
-        // 10. Exit Confirmation Dialog
+        // 10. Pause / Exit Confirmation Dialog
         if (showExitDialog)
           ExitDialog(
             onConfirm: onConfirmExit,
             onCancel: onCancelExit,
+            stageWidth: w,
+            stageHeight: h,
           ),
       ],
-    ),
     );
   }
 
   List<Widget> _buildHandCards({
     required PlayerState player,
-    required _SeatLayout layout,
+    required _SeatGeometry seat,
     required Set<int> playableIds,
     required bool isCharityHumanSelecting,
   }) {
     final total = player.hand.length;
     if (total == 0) return const [];
 
-    final isHorizontal = layout.direction == SeatDirection.bottom ||
-        layout.direction == SeatDirection.top;
-    final maxSpan = isHorizontal
-        ? GameConstants.portraitMaxHandW
-        : GameConstants.portraitMaxHandH;
+    final handFit = seat.handFit;
+    final isHorizontal = seat.direction == SeatDirection.bottom ||
+        seat.direction == SeatDirection.top;
     final steps = math.max(0, total - 1);
-    final rawSpan = steps * GameConstants.cardSpace;
-    final gap = rawSpan > maxSpan && steps > 0
-        ? maxSpan / steps
-        : GameConstants.cardSpace;
-    final actualSpan = steps * gap;
+    final actualSpan = steps * handFit.step;
 
-    final double rotationTurns = switch (layout.direction) {
+    final double rotationTurns = switch (seat.direction) {
       SeatDirection.bottom => 0.0,
       SeatDirection.top => 0.5,
       SeatDirection.left => 0.25,
@@ -265,10 +310,10 @@ class GameScreen extends StatelessWidget {
     final widgets = <Widget>[];
     for (var i = 0; i < total; i++) {
       final card = player.hand[i];
-      final offsetAlong = -actualSpan / 2 + i * gap;
+      final offsetAlong = -actualSpan / 2 + i * handFit.step;
       final center = isHorizontal
-          ? Offset(layout.center.dx + offsetAlong, layout.center.dy)
-          : Offset(layout.center.dx, layout.center.dy + offsetAlong);
+          ? Offset(seat.center.dx + offsetAlong, seat.center.dy)
+          : Offset(seat.center.dx, seat.center.dy + offsetAlong);
 
       final isHumanInteractive = player.isHuman &&
           (playableIds.contains(card.id) || isCharityHumanSelecting);
@@ -277,6 +322,8 @@ class GameScreen extends StatelessWidget {
         _buildTableCard(
           card: card,
           center: center,
+          cardWidth: handFit.cardWidth,
+          cardHeight: handFit.cardHeight,
           rotationTurns: rotationTurns,
           faceUp: revealFaceUp,
           highlighted: isHumanInteractive,
@@ -295,6 +342,8 @@ class GameScreen extends StatelessWidget {
   Widget _buildTableCard({
     required CardModel card,
     required Offset center,
+    required double cardWidth,
+    required double cardHeight,
     required double rotationTurns,
     required bool faceUp,
     required bool highlighted,
@@ -305,8 +354,8 @@ class GameScreen extends StatelessWidget {
       key: ValueKey('card_${card.id}'),
       duration: const Duration(milliseconds: GameConstants.cardMoveMs),
       curve: Curves.easeOutCubic,
-      left: center.dx - GameConstants.cardWidth / 2,
-      top: center.dy - GameConstants.cardHeight / 2,
+      left: center.dx - cardWidth / 2,
+      top: center.dy - cardHeight / 2,
       child: RepaintBoundary(
         child: AnimatedRotation(
           turns: rotationTurns,
@@ -317,28 +366,276 @@ class GameScreen extends StatelessWidget {
             faceUp: faceUp,
             highlighted: highlighted,
             eliminated: eliminated,
+            width: cardWidth,
+            height: cardHeight,
             onTap: onTap,
           ),
         ),
       ),
     );
   }
+}
 
-  List<_SeatLayout> _seatLayoutsFor(int count, double w, double h) {
-    final bottom = _SeatLayout(Offset(w / 2, h * 0.84), SeatDirection.bottom);
-    final top = _SeatLayout(Offset(w / 2, h * 0.16), SeatDirection.top);
-    final left = _SeatLayout(Offset(w * 0.17, h / 2), SeatDirection.left);
-    final right = _SeatLayout(Offset(w * 0.83, h / 2), SeatDirection.right);
-    if (count == 2) return [bottom, top];
-    if (count == 3) return [bottom, left, top];
-    return [bottom, left, top, right];
+class _HandFit {
+  const _HandFit({
+    required this.cardWidth,
+    required this.cardHeight,
+    required this.step,
+  });
+
+  final double cardWidth;
+  final double cardHeight;
+  final double step;
+
+  /// Dynamically fits [count] cards strictly within [maxSpan] (preserving 1:1.5
+  /// card ratio) by shrinking overlap spacing first and card size if needed.
+  static _HandFit compute({
+    required int count,
+    required double maxSpan,
+    required double baseCardW,
+    required double minCardW,
+    required double preferredStepRatio,
+    required double minStepRatio,
+  }) {
+    final safeBaseW = math.min(baseCardW, maxSpan);
+    if (count <= 1) {
+      return _HandFit(
+        cardWidth: safeBaseW,
+        cardHeight: safeBaseW * 1.5,
+        step: 0,
+      );
+    }
+
+    final preferredStep = safeBaseW * preferredStepRatio;
+    final minStep = safeBaseW * minStepRatio;
+    final maxAllowedStep = math.max(0.0, (maxSpan - safeBaseW) / (count - 1));
+
+    if (maxAllowedStep >= minStep) {
+      final step = maxAllowedStep.clamp(minStep, preferredStep);
+      return _HandFit(
+        cardWidth: safeBaseW,
+        cardHeight: safeBaseW * 1.5,
+        step: step,
+      );
+    }
+
+    final fittedW = (maxSpan / (1 + (count - 1) * minStepRatio))
+        .clamp(minCardW, safeBaseW);
+    final fittedStep =
+        math.max(6.0, (maxSpan - fittedW) / (count - 1)).clamp(
+              6.0,
+              fittedW * preferredStepRatio,
+            );
+    return _HandFit(
+      cardWidth: fittedW,
+      cardHeight: fittedW * 1.5,
+      step: fittedStep,
+    );
   }
 }
 
-class _SeatLayout {
-  const _SeatLayout(this.center, this.direction);
-  final Offset center;
+class _SeatGeometry {
+  const _SeatGeometry({
+    required this.direction,
+    required this.center,
+    required this.statsPos,
+    required this.badgePos,
+    required this.arrowPos,
+    required this.barLength,
+    required this.handFit,
+  });
+
   final SeatDirection direction;
+  final Offset center;
+  final Offset statsPos;
+  final Offset badgePos;
+  final Offset arrowPos;
+  final double barLength;
+  final _HandFit handFit;
+}
+
+class _TableGeometry {
+  const _TableGeometry({
+    required this.seats,
+    required this.tableCenter,
+    required this.tableHeight,
+    required this.pileCardWidth,
+    required this.pileCardHeight,
+  });
+
+  final List<_SeatGeometry> seats;
+  final Offset tableCenter;
+  final double tableHeight;
+  final double pileCardWidth;
+  final double pileCardHeight;
+
+  static _TableGeometry compute({
+    required double w,
+    required double h,
+    required List<PlayerState> players,
+  }) {
+    final count = players.length;
+    final cx = w / 2;
+    // Keep the gameplay table compact rather than stretching vertically across
+    // tall phone screens, preserving open bottom space below Player 1's hand.
+    final tableH = math.min(h, 800.0);
+    final heightFactor = (tableH / 840.0).clamp(0.76, 0.98);
+
+    // Side seats (P2 left, P4 right) keep cards completely on-screen inside
+    // edge margins, and expose exact vertical safe boundaries below top hand
+    // and above bottom hand.
+    const edgePad = 8.0;
+    final topBaseW = (90.0 * heightFactor).clamp(70.0, 96.0);
+    final bottomBaseW = (98.0 * heightFactor).clamp(76.0, 102.0);
+    final sideBaseW = (68.0 * heightFactor).clamp(50.0, 74.0);
+
+    final topFit = _HandFit.compute(
+      count: count == 2
+          ? players[1].hand.length
+          : (count >= 3 ? players[2].hand.length : 0),
+      maxSpan: w - 36.0,
+      baseCardW: topBaseW,
+      minCardW: 46.0,
+      preferredStepRatio: 0.50,
+      minStepRatio: 0.22,
+    );
+
+    const topPad = 10.0;
+    const bottomPad = 8.0;
+    final topCenterY = topPad + topFit.cardHeight / 2;
+    final topBottomY = topCenterY + topFit.cardHeight / 2;
+
+    // Reserve conservative vertical clear band for bottom cards so side safe
+    // height never shifts below bottom cards even as bottom hand scales down.
+    final bottomReserveH = bottomBaseW * 1.5;
+    final bottomTopBoundary = tableH - bottomPad - bottomReserveH;
+
+    final sideSafeTop = topBottomY + 14.0;
+    final sideSafeBottom = bottomTopBoundary - 14.0;
+    final sideSafeHeight = math.max(120.0, sideSafeBottom - sideSafeTop);
+    final sideMidY = (sideSafeTop + sideSafeBottom) / 2;
+
+    final hasLeft = count >= 3;
+    final hasRight = count >= 4;
+
+    final leftFit = hasLeft
+        ? _HandFit.compute(
+            count: players[1].hand.length,
+            maxSpan: sideSafeHeight,
+            baseCardW: sideBaseW,
+            minCardW: 36.0,
+            preferredStepRatio: 0.50,
+            minStepRatio: 0.20,
+          )
+        : const _HandFit(cardWidth: 0, cardHeight: 0, step: 0);
+
+    final rightFit = hasRight
+        ? _HandFit.compute(
+            count: players[3].hand.length,
+            maxSpan: sideSafeHeight,
+            baseCardW: sideBaseW,
+            minCardW: 36.0,
+            preferredStepRatio: 0.50,
+            minStepRatio: 0.20,
+          )
+        : const _HandFit(cardWidth: 0, cardHeight: 0, step: 0);
+
+    // Rotated 90 deg -> horizontal extent equals cardHeight.
+    final leftInnerBoundary =
+        hasLeft ? (edgePad + leftFit.cardHeight + 10.0) : 16.0;
+    final rightInnerBoundary =
+        hasRight ? (w - edgePad - rightFit.cardHeight - 10.0) : (w - 16.0);
+
+    // Bottom human hand uses the full horizontal screen span identically to
+    // Top player (PLAYER 3) across 2P/3P/4P because side hands are strictly
+    // bounded vertically above bottomTopBoundary.
+    final bottomFit = _HandFit.compute(
+      count: players.isNotEmpty ? players[0].hand.length : 0,
+      maxSpan: w - 36.0,
+      baseCardW: bottomBaseW,
+      minCardW: 46.0,
+      preferredStepRatio: 0.52,
+      minStepRatio: 0.22,
+    );
+    final bottomCenterY = tableH - bottomPad - bottomFit.cardHeight / 2;
+    final bottomTopY = bottomCenterY - bottomFit.cardHeight / 2;
+
+    // Inner HUD frame geometry relative to actual top/bottom/side boundaries.
+    final topStatsY = topBottomY + 18.0;
+    final bottomStatsY = bottomTopY - 22.0;
+    final leftStatsX = leftInnerBoundary + 16.0;
+    final rightStatsX = rightInnerBoundary - 16.0;
+
+    final horizBarLen =
+        (rightInnerBoundary - leftInnerBoundary - 12.0).clamp(220.0, 360.0);
+    final arrowLeftX = hasLeft ? (leftStatsX + 38.0) : (cx - horizBarLen / 2 + 24.0);
+    final arrowRightX =
+        hasRight ? (rightStatsX - 38.0) : (cx + horizBarLen / 2 - 24.0);
+    final arrowTopY = topStatsY + 40.0;
+    final arrowBottomY = bottomStatsY - 40.0;
+    final vertBarLen = (arrowBottomY - arrowTopY - 46.0).clamp(190.0, 310.0);
+
+    final bottomGeom = _SeatGeometry(
+      direction: SeatDirection.bottom,
+      center: Offset(cx, bottomCenterY),
+      statsPos: Offset(cx, bottomStatsY),
+      badgePos: Offset(cx, bottomStatsY - 24.0),
+      arrowPos: Offset(arrowLeftX, arrowBottomY),
+      barLength: horizBarLen,
+      handFit: bottomFit,
+    );
+
+    final topGeom = _SeatGeometry(
+      direction: SeatDirection.top,
+      center: Offset(cx, topCenterY),
+      statsPos: Offset(cx, topStatsY),
+      badgePos: Offset(cx, topStatsY + 24.0),
+      arrowPos: Offset(arrowRightX, arrowTopY),
+      barLength: horizBarLen,
+      handFit: topFit,
+    );
+
+    final leftGeom = _SeatGeometry(
+      direction: SeatDirection.left,
+      center: Offset(edgePad + leftFit.cardHeight / 2, sideMidY),
+      statsPos: Offset(leftStatsX, sideMidY),
+      badgePos: Offset(leftStatsX + 24.0, sideMidY),
+      arrowPos: Offset(arrowLeftX, arrowTopY),
+      barLength: vertBarLen,
+      handFit: leftFit,
+    );
+
+    final rightGeom = _SeatGeometry(
+      direction: SeatDirection.right,
+      center: Offset(w - edgePad - rightFit.cardHeight / 2, sideMidY),
+      statsPos: Offset(rightStatsX, sideMidY),
+      badgePos: Offset(rightStatsX - 24.0, sideMidY),
+      arrowPos: Offset(arrowRightX, arrowBottomY),
+      barLength: vertBarLen,
+      handFit: rightFit,
+    );
+
+    final List<_SeatGeometry> orderedSeats;
+    if (count == 2) {
+      orderedSeats = [bottomGeom, topGeom];
+    } else if (count == 3) {
+      orderedSeats = [bottomGeom, leftGeom, topGeom];
+    } else {
+      orderedSeats = [bottomGeom, leftGeom, topGeom, rightGeom];
+    }
+
+    final pileW = (88.0 * heightFactor).clamp(70.0, 98.0);
+    final pileH = pileW * 1.5;
+    final tableCy = (topStatsY + bottomStatsY) / 2 - 14.0;
+
+    return _TableGeometry(
+      seats: orderedSeats,
+      tableCenter: Offset(cx, tableCy),
+      tableHeight: tableH,
+      pileCardWidth: pileW,
+      pileCardHeight: pileH,
+    );
+  }
 }
 
 class _ColorIndicatorPulse extends StatefulWidget {
@@ -405,14 +702,14 @@ class _ColorIndicatorPulseState extends State<_ColorIndicatorPulse>
             assetPath: 'assets/sprites/item_colors.png',
             frameIndex: widget.color.index,
             frameCount: 8,
-            width: 70,
-            height: 70,
+            width: 64,
+            height: 64,
           ),
           if (widget.isFrozen)
             Image.asset(
               'assets/images/item_frozen.png',
-              width: 35,
-              height: 44,
+              width: 32,
+              height: 40,
             ),
         ],
       ),
@@ -433,8 +730,8 @@ class _PileCountBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    const width = 56.0;
-    const height = 28.0;
+    const width = 54.0;
+    const height = 26.0;
     return Positioned(
       left: centerX - width / 2,
       top: bottomY - height,
@@ -450,7 +747,7 @@ class _PileCountBadge extends StatelessWidget {
           ),
           child: Text(
             '$count',
-            style: UnoTheme.textStyle(fontSize: 18),
+            style: UnoTheme.textStyle(fontSize: 17),
           ),
         ),
       ),

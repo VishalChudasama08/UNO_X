@@ -12,16 +12,20 @@ class ColorPickerOverlay extends StatelessWidget {
     required this.isHumanPicking,
     required this.rouletteHighlightedIndex,
     required this.onColorSelected,
+    this.stageWidth = GameConstants.portraitStageW,
+    this.stageHeight = GameConstants.portraitStageH,
   });
 
   final bool isHumanPicking;
   final int? rouletteHighlightedIndex;
   final ValueChanged<CardColor> onColorSelected;
+  final double stageWidth;
+  final double stageHeight;
 
   @override
   Widget build(BuildContext context) {
-    const cx = GameConstants.portraitStageW / 2;
-    const cy = GameConstants.portraitStageH / 2;
+    final cx = stageWidth / 2;
+    final cy = stageHeight / 2;
 
     return Positioned(
       left: cx - 144,

@@ -4,11 +4,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../audio/audio_service.dart';
+import '../../core/configuration/game_config.dart';
 import '../../core/constants/game_constants.dart';
+import '../../core/theme/uno_theme.dart';
 import 'settings_hud.dart';
 
-/// Shared virtual-stage wrapper reproducing `uno_vertical`'s `resizeGameFunc()`
-/// (`stageW = 768, stageH = 1024, contentW = 576, contentH = 900`).
+/// Shared responsive stage wrapper.
+/// Menu screens use `uno_vertical`'s virtual stage (`768×1024`), while active
+/// gameplay fills the entire SafeArea below a compact `UNO KING` header.
 class UnoStage extends StatelessWidget {
   const UnoStage({
     super.key,
@@ -16,6 +19,7 @@ class UnoStage extends StatelessWidget {
     required this.child,
     this.inGame = false,
     this.showPopScrim = false,
+    this.gameConfig,
     this.onExitPressed,
   });
 
@@ -23,6 +27,7 @@ class UnoStage extends StatelessWidget {
   final Widget child;
   final bool inGame;
   final bool showPopScrim;
+  final GameConfig? gameConfig;
   final VoidCallback? onExitPressed;
 
   static StageGeometry computeGeometry(Size available) {
@@ -65,45 +70,156 @@ class UnoStage extends StatelessWidget {
               fit: BoxFit.cover,
               gaplessPlayback: true,
             ),
-            if (showPopScrim) _OuterPopScrim(safePadding: safePadding),
+            if (showPopScrim && !inGame)
+              _OuterPopScrim(safePadding: safePadding),
             SafeArea(
-              child: LayoutBuilder(
-                builder: (context, constraints) {
-                  final geom = computeGeometry(constraints.biggest);
-                  return Stack(
-                    fit: StackFit.expand,
-                    clipBehavior: Clip.none,
-                    children: [
-                      Positioned(
-                        left: geom.rect.left,
-                        top: geom.rect.top,
-                        width: geom.rect.width,
-                        height: geom.rect.height,
-                        child: FittedBox(
-                          fit: BoxFit.fill,
-                          child: SizedBox(
-                            width: GameConstants.portraitStageW,
-                            height: GameConstants.portraitStageH,
-                            child: child,
+              child: inGame
+                  ? Stack(
+                      fit: StackFit.expand,
+                      clipBehavior: Clip.none,
+                      children: [
+                        Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            _GameplayHeader(config: gameConfig),
+                            Expanded(child: child),
+                          ],
+                        ),
+                        Positioned(
+                          top: 6,
+                          right: 10,
+                          child: SettingsHud(
+                            audioService: audioService,
+                            inGame: true,
+                            onExitPressed: onExitPressed,
                           ),
                         ),
-                      ),
-                      Positioned(
-                        top: 8,
-                        right: 10,
-                        child: SettingsHud(
-                          audioService: audioService,
-                          inGame: inGame,
-                          onExitPressed: onExitPressed,
-                        ),
-                      ),
-                    ],
-                  );
-                },
-              ),
+                      ],
+                    )
+                  : LayoutBuilder(
+                      builder: (context, constraints) {
+                        final geom = computeGeometry(constraints.biggest);
+                        return Stack(
+                          fit: StackFit.expand,
+                          clipBehavior: Clip.none,
+                          children: [
+                            Positioned(
+                              left: geom.rect.left,
+                              top: geom.rect.top,
+                              width: geom.rect.width,
+                              height: geom.rect.height,
+                              child: FittedBox(
+                                fit: BoxFit.fill,
+                                child: SizedBox(
+                                  width: GameConstants.portraitStageW,
+                                  height: GameConstants.portraitStageH,
+                                  child: child,
+                                ),
+                              ),
+                            ),
+                            Positioned(
+                              top: 8,
+                              right: 10,
+                              child: SettingsHud(
+                                audioService: audioService,
+                                inGame: false,
+                                onExitPressed: onExitPressed,
+                              ),
+                            ),
+                          ],
+                        );
+                      },
+                    ),
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+class _GameplayHeader extends StatelessWidget {
+  const _GameplayHeader({required this.config});
+
+  final GameConfig? config;
+
+  String _modeDisplay(GameMode mode) => switch (mode) {
+        GameMode.classic => 'Classic',
+        GameMode.special => 'Special',
+        GameMode.unoX => 'UNO X',
+      };
+
+  @override
+  Widget build(BuildContext context) {
+    final cfg = config ?? const GameConfig();
+    final infoText =
+        '${cfg.playerCount} Players | ${_modeDisplay(cfg.mode)} | ${cfg.goalPoints} PTS';
+
+    return Container(
+      height: 56,
+      padding: const EdgeInsets.only(left: 12, right: 60),
+      decoration: const BoxDecoration(
+        color: Color(0x38031A40),
+        border: Border(
+          bottom: BorderSide(color: Color(0x26FFFFFF), width: 1),
+        ),
+      ),
+      child: Row(
+        children: [
+          // Small four-color square mark cropped cleanly from assets/images/logo_p.png
+          const SizedBox(
+            width: 36,
+            height: 36,
+            child: ClipRect(
+              child: Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  Positioned(
+                    left: -43.2,
+                    top: -71.2,
+                    width: 122.4,
+                    height: 163.2,
+                    child: Image(
+                      image: AssetImage('assets/images/logo_p.png'),
+                      fit: BoxFit.fill,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  'UNO KING',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: UnoTheme.textStyle(
+                    fontSize: 19,
+                    color: const Color(0xFFFFD54F),
+                    height: 1.05,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  infoText,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: UnoTheme.textStyle(
+                    fontSize: 12,
+                    color: Colors.white70,
+                    height: 1.05,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
       ),
     );
   }

@@ -10,9 +10,13 @@ class ActionStatusBanner extends StatefulWidget {
   const ActionStatusBanner({
     super.key,
     required this.event,
+    this.stageWidth = GameConstants.portraitStageW,
+    this.stageHeight = GameConstants.portraitStageH,
   });
 
   final StatusBannerEvent event;
+  final double stageWidth;
+  final double stageHeight;
 
   @override
   State<ActionStatusBanner> createState() => _ActionStatusBannerState();
@@ -51,8 +55,8 @@ class _ActionStatusBannerState extends State<ActionStatusBanner>
 
   @override
   Widget build(BuildContext context) {
-    const cx = GameConstants.portraitStageW / 2;
-    const cy = GameConstants.portraitStageH / 2;
+    final cx = widget.stageWidth / 2;
+    final cy = widget.stageHeight / 2;
     final useLong = widget.event.subtitle.length > 16;
     final iconAsset = widget.event.cardType?.statusIconAsset;
 

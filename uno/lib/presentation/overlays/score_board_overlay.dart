@@ -14,11 +14,15 @@ class ScoreBoardOverlay extends StatefulWidget {
     required this.players,
     required this.goalPoints,
     required this.roundResult,
+    this.stageWidth = GameConstants.portraitStageW,
+    this.stageHeight = GameConstants.portraitStageH,
   });
 
   final List<PlayerState> players;
   final int goalPoints;
   final RoundScoreResult roundResult;
+  final double stageWidth;
+  final double stageHeight;
 
   @override
   State<ScoreBoardOverlay> createState() => _ScoreBoardOverlayState();
@@ -76,14 +80,14 @@ class _ScoreBoardOverlayState extends State<ScoreBoardOverlay>
 
   @override
   Widget build(BuildContext context) {
-    const cx = GameConstants.portraitStageW / 2;
-    const cy = GameConstants.portraitStageH / 2;
+    final cx = widget.stageWidth / 2;
+    final cy = widget.stageHeight / 2;
 
     return Positioned(
       left: cx - 194,
-      top: cy - 235,
+      top: cy - 180,
       width: 388,
-      height: 410,
+      height: 350,
       child: FadeTransition(
         opacity: _fadeController,
         child: Stack(
@@ -97,8 +101,9 @@ class _ScoreBoardOverlayState extends State<ScoreBoardOverlay>
                 height: 287,
               ),
             ),
+            // Positioned flush against bottom edge of item_score_top (y = 287) with zero gap
             Positioned(
-              top: 120,
+              top: 90,
               child: Image.asset(
                 'assets/images/item_score.png',
                 width: 388,
@@ -139,9 +144,10 @@ class _ScoreBoardOverlayState extends State<ScoreBoardOverlay>
               ),
             ),
             Positioned(
-              bottom: 62,
+              top: 286,
               left: 24,
               right: 24,
+              height: 44,
               child: Center(
                 child: FittedBox(
                   fit: BoxFit.scaleDown,

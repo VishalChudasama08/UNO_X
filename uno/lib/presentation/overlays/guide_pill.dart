@@ -8,14 +8,18 @@ class GuidePill extends StatelessWidget {
   const GuidePill({
     super.key,
     required this.text,
+    this.stageWidth = GameConstants.portraitStageW,
+    this.stageHeight = GameConstants.portraitStageH,
   });
 
   final String? text;
+  final double stageWidth;
+  final double stageHeight;
 
   @override
   Widget build(BuildContext context) {
-    const cx = GameConstants.portraitStageW / 2;
-    const cy = GameConstants.portraitStageH * 0.60;
+    final cx = stageWidth / 2;
+    final cy = stageHeight * 0.60;
 
     return Positioned(
       left: cx - 136.5,

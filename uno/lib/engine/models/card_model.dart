@@ -194,6 +194,24 @@ class CardModel {
     return cards;
   }
 
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'type': type.name,
+        if (color != null) 'color': color!.name,
+        if (numberValue != null) 'numberValue': numberValue,
+      };
+
+  static CardModel fromJson(Map<String, dynamic> json) {
+    final typeName = json['type'] as String;
+    final colorName = json['color'] as String?;
+    return CardModel(
+      id: (json['id'] as num).toInt(),
+      type: CardType.values.byName(typeName),
+      color: colorName == null ? null : CardColor.values.byName(colorName),
+      numberValue: (json['numberValue'] as num?)?.toInt(),
+    );
+  }
+
   @override
   String toString() =>
       'CardModel($id, ${color?.name ?? "none"}, ${type.name}${numberValue ?? ""})';

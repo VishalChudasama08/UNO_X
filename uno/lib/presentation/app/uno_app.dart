@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../../audio/audio_service.dart';
 import '../../core/configuration/game_config.dart';
@@ -8,21 +9,25 @@ import '../../core/constants/game_constants.dart';
 import '../../core/theme/uno_theme.dart';
 import '../../engine/events/game_event.dart';
 import '../../engine/game_controller.dart';
+import '../../settings/match_state_store.dart';
 import '../../settings/settings_store.dart';
+import '../overlays/exit_dialog.dart';
 import '../screens/game_screen.dart';
 import '../screens/main_menu_screen.dart';
 import '../screens/options_screen.dart';
 import '../screens/result_screen.dart';
 import '../widgets/uno_stage.dart';
 
-/// Root UNO application coordinating screens, GameController, AudioService, and app lifecycle.
+/// Root UNO application coordinating screens, GameController, AudioService, persistence, and Back navigation.
 class UnoApp extends StatefulWidget {
   const UnoApp({
     super.key,
     this.enableAudio = true,
+    this.matchStateStore,
   });
 
   final bool enableAudio;
+  final MatchStateStore? matchStateStore;
 
   @override
   State<UnoApp> createState() => _UnoAppState();
@@ -30,14 +35,18 @@ class UnoApp extends StatefulWidget {
 
 class _UnoAppState extends State<UnoApp> with WidgetsBindingObserver {
   late final SettingsStore _settingsStore;
+  late final MatchStateStore _matchStateStore;
   late final AudioService _audioService;
   late final GameController _gameController;
+  final GlobalKey<OptionsScreenState> _optionsKey =
+      GlobalKey<OptionsScreenState>();
 
   AppScreen _screen = AppScreen.main;
   GameConfig _config = const GameConfig();
   StatusBannerEvent? _activeStatusBanner;
   Timer? _bannerClearTimer;
   bool _showExitDialog = false;
+  bool _showAppExitDialog = false;
   bool _precached = false;
 
   @override
@@ -45,6 +54,7 @@ class _UnoAppState extends State<UnoApp> with WidgetsBindingObserver {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _settingsStore = SettingsStore();
+    _matchStateStore = widget.matchStateStore ?? MatchStateStore();
     _audioService = AudioService(
       settingsStore: _settingsStore,
       enableAudio: widget.enableAudio,
@@ -53,7 +63,7 @@ class _UnoAppState extends State<UnoApp> with WidgetsBindingObserver {
       onStateChanged: _onGameStateChanged,
       onEvent: _onGameEvent,
     );
-    unawaited(_initAudio());
+    unawaited(_initApp());
   }
 
   @override
@@ -74,18 +84,54 @@ class _UnoAppState extends State<UnoApp> with WidgetsBindingObserver {
     }
   }
 
-  Future<void> _initAudio() async {
+  Future<void> _initApp() async {
     await _audioService.init();
+    await _restoreSavedMatchIfAny();
     await _audioService.startMusicLoop();
+  }
+
+  Future<void> _restoreSavedMatchIfAny() async {
+    final snapshot = await _matchStateStore.loadMatchSnapshot();
+    if (!mounted || snapshot == null || _screen != AppScreen.main) return;
+    final restored = _gameController.restoreFromSnapshot(snapshot);
+    if (restored) {
+      setState(() {
+        _config = _gameController.config;
+        _showExitDialog = false;
+        _showAppExitDialog = false;
+        _screen = AppScreen.game;
+      });
+    } else {
+      await _matchStateStore.clearMatchSnapshot();
+    }
+  }
+
+  Future<void> _persistActiveMatch() async {
+    if (_screen != AppScreen.game) return;
+    final snapshot = _gameController.exportSnapshot();
+    if (snapshot != null) {
+      await _matchStateStore.saveMatchSnapshot(snapshot);
+    }
   }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.paused ||
-        state == AppLifecycleState.inactive) {
+        state == AppLifecycleState.inactive ||
+        state == AppLifecycleState.hidden ||
+        state == AppLifecycleState.detached) {
       unawaited(_audioService.onAppPaused());
+      if (_screen == AppScreen.game &&
+          _gameController.phase != GamePhase.idle &&
+          _gameController.phase != GamePhase.matchComplete) {
+        _gameController.setPaused(true);
+        unawaited(_persistActiveMatch());
+      }
     } else if (state == AppLifecycleState.resumed) {
       unawaited(_audioService.onAppResumed());
+      if (_screen == AppScreen.game && !_showExitDialog) {
+        _gameController.setPaused(false);
+      }
     }
   }
 
@@ -93,12 +139,17 @@ class _UnoAppState extends State<UnoApp> with WidgetsBindingObserver {
     if (!mounted) return;
     if (_screen == AppScreen.game &&
         _gameController.phase == GamePhase.matchComplete) {
+      unawaited(_matchStateStore.clearMatchSnapshot());
       setState(() {
         _showExitDialog = false;
         _activeStatusBanner = null;
         _screen = AppScreen.result;
       });
       return;
+    }
+    if (_screen == AppScreen.game &&
+        _gameController.phase != GamePhase.idle) {
+      unawaited(_persistActiveMatch());
     }
     setState(() {});
   }
@@ -128,6 +179,7 @@ class _UnoAppState extends State<UnoApp> with WidgetsBindingObserver {
     setState(() {
       _screen = next;
       _showExitDialog = false;
+      _showAppExitDialog = false;
       _activeStatusBanner = null;
     });
   }
@@ -138,11 +190,51 @@ class _UnoAppState extends State<UnoApp> with WidgetsBindingObserver {
     unawaited(_gameController.startMatch(_config));
   }
 
+  void _openGamePauseDialog() {
+    if (_screen != AppScreen.game) return;
+    _gameController.setPaused(true);
+    unawaited(_persistActiveMatch());
+    setState(() => _showExitDialog = true);
+  }
+
+  void _resumeFromPauseDialog() {
+    _audioService.playSfx(GameSound.button);
+    setState(() => _showExitDialog = false);
+    _gameController.setPaused(false);
+  }
+
   void _confirmExitToMenu() {
     _audioService.playSfx(GameSound.button);
     _bannerClearTimer?.cancel();
+    unawaited(_matchStateStore.clearMatchSnapshot());
     _gameController.stopMatch();
     _goToScreen(AppScreen.main);
+  }
+
+  void _handleSystemBack() {
+    switch (_screen) {
+      case AppScreen.game:
+        if (_showExitDialog) {
+          _resumeFromPauseDialog();
+        } else {
+          _audioService.playSfx(GameSound.button);
+          _openGamePauseDialog();
+        }
+      case AppScreen.options:
+        final handledInner = _optionsKey.currentState?.handleBack() ?? false;
+        if (!handledInner) {
+          _audioService.playSfx(GameSound.button);
+          _goToScreen(AppScreen.main);
+        }
+      case AppScreen.result:
+        _audioService.playSfx(GameSound.button);
+        unawaited(_matchStateStore.clearMatchSnapshot());
+        _gameController.stopMatch();
+        _goToScreen(AppScreen.main);
+      case AppScreen.main:
+        _audioService.playSfx(GameSound.button);
+        setState(() => _showAppExitDialog = !_showAppExitDialog);
+    }
   }
 
   @override
@@ -164,55 +256,80 @@ class _UnoAppState extends State<UnoApp> with WidgetsBindingObserver {
         scaffoldBackgroundColor: UnoTheme.backdropBlue,
         useMaterial3: false,
       ),
-      home: UnoStage(
-        audioService: _audioService,
-        inGame: _screen == AppScreen.game,
-        showPopScrim: _showExitDialog || _screen == AppScreen.result,
-        onExitPressed: () {
-          setState(() => _showExitDialog = true);
+      home: PopScope(
+        canPop: false,
+        onPopInvokedWithResult: (didPop, _) {
+          if (!didPop) {
+            _handleSystemBack();
+          }
         },
-        child: AnimatedSwitcher(
-          duration: const Duration(milliseconds: GameConstants.pageFadeMs),
-          child: switch (_screen) {
-            AppScreen.main => MainMenuScreen(
-                key: const ValueKey('screen_main'),
-                onPlayPressed: () {
-                  if (_screen != AppScreen.main) return;
-                  _audioService.playSfx(GameSound.button);
-                  _goToScreen(AppScreen.options);
-                },
-              ),
-            AppScreen.options => OptionsScreen(
-                key: const ValueKey('screen_options'),
-                config: _config,
-                onConfigChanged: (c) => setState(() => _config = c),
-                onButtonSound: () => _audioService.playSfx(GameSound.button),
-                onFlipSound: () => _audioService.playSfx(GameSound.cardFlip),
-                onStartGame: _startMatch,
-              ),
-            AppScreen.game => GameScreen(
-                key: const ValueKey('screen_game'),
-                controller: _gameController,
-                activeStatusBanner: _activeStatusBanner,
-                showExitDialog: _showExitDialog,
-                onConfirmExit: _confirmExitToMenu,
-                onCancelExit: () {
-                  _audioService.playSfx(GameSound.button);
-                  setState(() => _showExitDialog = false);
-                },
-              ),
-            AppScreen.result => ResultScreen(
-                key: const ValueKey('screen_result'),
-                players: _gameController.players,
-                winnerIndex: _gameController.lastRoundResult?.winnerIndex,
-                onContinuePressed: () {
-                  if (_screen != AppScreen.result) return;
-                  _audioService.playSfx(GameSound.button);
-                  _gameController.stopMatch();
-                  _goToScreen(AppScreen.main);
-                },
-              ),
-          },
+        child: UnoStage(
+          audioService: _audioService,
+          inGame: _screen == AppScreen.game,
+          showPopScrim: _showExitDialog ||
+              _showAppExitDialog ||
+              _screen == AppScreen.result,
+          gameConfig: _config,
+          onExitPressed: _openGamePauseDialog,
+          child: AnimatedSwitcher(
+            duration: const Duration(milliseconds: GameConstants.pageFadeMs),
+            child: switch (_screen) {
+              AppScreen.main => Stack(
+                  key: const ValueKey('screen_main'),
+                  fit: StackFit.expand,
+                  children: [
+                    MainMenuScreen(
+                      onPlayPressed: () {
+                        if (_screen != AppScreen.main) return;
+                        _audioService.playSfx(GameSound.button);
+                        _goToScreen(AppScreen.options);
+                      },
+                    ),
+                    if (_showAppExitDialog)
+                      ExitDialog(
+                        title: 'EXIT UNO',
+                        message: 'Are you sure you want\nto exit the app?',
+                        onConfirm: () {
+                          _audioService.playSfx(GameSound.button);
+                          SystemNavigator.pop();
+                        },
+                        onCancel: () {
+                          _audioService.playSfx(GameSound.button);
+                          setState(() => _showAppExitDialog = false);
+                        },
+                      ),
+                  ],
+                ),
+              AppScreen.options => OptionsScreen(
+                  key: _optionsKey,
+                  config: _config,
+                  onConfigChanged: (c) => setState(() => _config = c),
+                  onButtonSound: () => _audioService.playSfx(GameSound.button),
+                  onFlipSound: () => _audioService.playSfx(GameSound.cardFlip),
+                  onStartGame: _startMatch,
+                ),
+              AppScreen.game => GameScreen(
+                  key: const ValueKey('screen_game'),
+                  controller: _gameController,
+                  activeStatusBanner: _activeStatusBanner,
+                  showExitDialog: _showExitDialog,
+                  onConfirmExit: _confirmExitToMenu,
+                  onCancelExit: _resumeFromPauseDialog,
+                ),
+              AppScreen.result => ResultScreen(
+                  key: const ValueKey('screen_result'),
+                  players: _gameController.players,
+                  winnerIndex: _gameController.lastRoundResult?.winnerIndex,
+                  onContinuePressed: () {
+                    if (_screen != AppScreen.result) return;
+                    _audioService.playSfx(GameSound.button);
+                    unawaited(_matchStateStore.clearMatchSnapshot());
+                    _gameController.stopMatch();
+                    _goToScreen(AppScreen.main);
+                  },
+                ),
+            },
+          ),
         ),
       ),
     );
