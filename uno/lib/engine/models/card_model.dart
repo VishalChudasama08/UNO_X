@@ -111,7 +111,7 @@ class CardModel {
   int get points =>
       type == CardType.number ? (numberValue ?? 0) : type.pointValue;
 
-  String get backAsset => 'assets/cards/theme_front.png';
+  String get backAsset => 'assets/cards/uno_card_back_side.png';
 
   String? get colorBackgroundAsset =>
       color == null ? null : 'assets/cards/theme_${color!.name}_bg.png';

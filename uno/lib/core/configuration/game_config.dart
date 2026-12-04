@@ -1,9 +1,10 @@
 import '../constants/game_constants.dart';
 
-/// Game mode matching `textDisplay.modes` (`CLASSIC`, `SPECIAL`).
+/// Game mode options (`CLASSIC`, `SPECIAL`, and reserved future `UNO X` mode).
 enum GameMode {
   classic('CLASSIC'),
-  special('SPECIAL');
+  special('SPECIAL'),
+  unoX('UNO X');
 
   const GameMode(this.label);
   final String label;

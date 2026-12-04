@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../../core/constants/game_constants.dart';
+import '../../core/theme/uno_theme.dart';
 import '../../engine/events/game_event.dart';
 import '../../engine/game_controller.dart';
 import '../../engine/models/card_model.dart';
@@ -79,11 +80,11 @@ class GameScreen extends StatelessWidget {
                 ),
               ),
 
-          // 2. Active Color Indicator (`itemColors` + `itemFrozen` at `(cx, cy - 120)` in portrait)
+          // 2. Active Color Indicator (`itemColors` + `itemFrozen` below central piles)
           if (controller.hudVisible && controller.match.color != null)
             Positioned(
               left: cx - 35,
-              top: cy - 120 - 35,
+              top: cy + 125 - 35,
               width: 70,
               height: 70,
               child: IgnorePointer(
@@ -93,6 +94,20 @@ class GameScreen extends StatelessWidget {
                 ),
               ),
             ),
+
+          // 2a. Live Draw Pile and Discard Pile card counts above each pile
+          if (controller.hudVisible) ...[
+            _PileCountBadge(
+              centerX: cx - GameConstants.cardWidth / 2,
+              bottomY: cy - GameConstants.cardHeight / 2 - 8,
+              count: controller.drawPile.length,
+            ),
+            _PileCountBadge(
+              centerX: cx + GameConstants.cardWidth / 2,
+              bottomY: cy - GameConstants.cardHeight / 2 - 8,
+              count: controller.discardPile.length,
+            ),
+          ],
 
           // 2b. Stationary deck backing card while dealing/playing so center stack stays visible
           if (controller.drawPile.length > 1)
@@ -118,7 +133,7 @@ class GameScreen extends StatelessWidget {
                       ),
                     ),
                     Image.asset(
-                      'assets/cards/theme_front.png',
+                      'assets/cards/uno_card_back_side.png',
                       width: GameConstants.cardWidth,
                       height: GameConstants.cardHeight,
                       fit: BoxFit.fill,
@@ -400,6 +415,44 @@ class _ColorIndicatorPulseState extends State<_ColorIndicatorPulse>
               height: 44,
             ),
         ],
+      ),
+    );
+  }
+}
+
+class _PileCountBadge extends StatelessWidget {
+  const _PileCountBadge({
+    required this.centerX,
+    required this.bottomY,
+    required this.count,
+  });
+
+  final double centerX;
+  final double bottomY;
+  final int count;
+
+  @override
+  Widget build(BuildContext context) {
+    const width = 56.0;
+    const height = 28.0;
+    return Positioned(
+      left: centerX - width / 2,
+      top: bottomY - height,
+      width: width,
+      height: height,
+      child: IgnorePointer(
+        child: Container(
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            color: const Color(0x88042A5E),
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: const Color(0x55FFFFFF), width: 1.2),
+          ),
+          child: Text(
+            '$count',
+            style: UnoTheme.textStyle(fontSize: 18),
+          ),
+        ),
       ),
     );
   }

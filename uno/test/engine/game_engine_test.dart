@@ -315,7 +315,7 @@ void main() {
     });
 
     test('completes full 2-player CLASSIC and SPECIAL matches', () async {
-      for (final mode in GameMode.values) {
+      for (final mode in const [GameMode.classic, GameMode.special]) {
         final controller = GameController(
           timing: TimingConfig.instant,
           random: Random(mode == GameMode.classic ? 3 : 11),

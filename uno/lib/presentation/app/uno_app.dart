@@ -65,7 +65,7 @@ class _UnoAppState extends State<UnoApp> with WidgetsBindingObserver {
         'assets/images/background_p.png',
         'assets/images/logo_p.png',
         'assets/images/item_options.png',
-        'assets/cards/theme_front.png',
+        'assets/cards/uno_card_back_side.png',
         'assets/cards/theme_shadow.png',
         'assets/cards/theme_highlight.png',
       ]) {
@@ -203,9 +203,8 @@ class _UnoAppState extends State<UnoApp> with WidgetsBindingObserver {
               ),
             AppScreen.result => ResultScreen(
                 key: const ValueKey('screen_result'),
-                humanScore: _gameController.players.isNotEmpty
-                    ? _gameController.players[0].score
-                    : 0,
+                players: _gameController.players,
+                winnerIndex: _gameController.lastRoundResult?.winnerIndex,
                 onContinuePressed: () {
                   if (_screen != AppScreen.result) return;
                   _audioService.playSfx(GameSound.button);

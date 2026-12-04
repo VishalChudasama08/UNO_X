@@ -1,4 +1,3 @@
-import 'dart:async';
 import 'dart:math';
 
 import 'package:flutter/material.dart';
@@ -6,10 +5,8 @@ import 'package:flutter/material.dart';
 import '../../core/configuration/game_config.dart';
 import '../../core/constants/game_constants.dart';
 import '../../core/theme/uno_theme.dart';
-import '../../engine/models/card_model.dart';
-import '../cards/uno_card_widget.dart';
 
-/// Faithful recreation of `uno_vertical` `'options'` page (Pages 1, 2, and Tutorial Page 3).
+/// Game Setup (Page 1), Mode Selection (Page 2), and Mode-Specific How to Play (Page 3).
 class OptionsScreen extends StatefulWidget {
   const OptionsScreen({
     super.key,
@@ -31,49 +28,40 @@ class OptionsScreen extends StatefulWidget {
 }
 
 class _OptionsScreenState extends State<OptionsScreen> {
-  int _page = 1; // 1 = Settings, 2 = Theme preview, 3 = Tutorial
-  int _lastOptionPage = 1;
+  int _page = 1; // 1 = Players & Goal, 2 = Mode Selection, 3 = How to Play
+  int _lastOptionPage = 2;
   int _tutorialPage = 1;
-  late CardModel _previewCard;
-  bool _previewFaceUp = false;
-  Timer? _previewFlipTimer;
+  bool _unoXNotice = false;
 
-  @override
-  void initState() {
-    super.initState();
-    _pickRandomPreviewCard();
-  }
-
-  @override
-  void dispose() {
-    _previewFlipTimer?.cancel();
-    super.dispose();
-  }
-
-  void _pickRandomPreviewCard() {
-    final deck = CardModel.buildStandardDeck(widget.config.mode);
-    _previewCard = deck[Random().nextInt(deck.length)];
-  }
+  int get _tutorialMaxPages => switch (widget.config.mode) {
+        GameMode.classic => 10,
+        GameMode.special => GameConstants.totalTutorialPages,
+        GameMode.unoX => 1,
+      };
 
   void _goToPage(int page) {
-    _previewFlipTimer?.cancel();
     setState(() {
       if (page == 1 || page == 2) {
         _lastOptionPage = page;
+        _unoXNotice = false;
+      }
+      if (page == 3) {
+        _tutorialPage = _tutorialPage.clamp(1, _tutorialMaxPages);
       }
       _page = page;
-      if (page == 2) {
-        _previewFaceUp = false;
-        _pickRandomPreviewCard();
-      }
     });
-    if (page == 2) {
-      _previewFlipTimer = Timer(const Duration(milliseconds: 200), () {
-        if (!mounted || _page != 2) return;
-        widget.onFlipSound();
-        setState(() => _previewFaceUp = true);
-      });
-    }
+  }
+
+  void _cycleMode(int delta) {
+    widget.onButtonSound();
+    final values = GameMode.values;
+    final nextIndex =
+        (widget.config.mode.index + delta + values.length) % values.length;
+    setState(() {
+      _unoXNotice = false;
+      _tutorialPage = 1;
+    });
+    widget.onConfigChanged(widget.config.copyWith(mode: values[nextIndex]));
   }
 
   @override
@@ -114,7 +102,7 @@ class _OptionsScreenState extends State<OptionsScreen> {
       ),
       ..._stepperRow(
         cx: cx,
-        cy: cy - 90,
+        cy: cy - 58,
         label: '${widget.config.playerCount} PLAYERS',
         onLeft: () {
           widget.onButtonSound();
@@ -135,7 +123,7 @@ class _OptionsScreenState extends State<OptionsScreen> {
       ),
       ..._stepperRow(
         cx: cx,
-        cy: cy - 5,
+        cy: cy + 42,
         label: 'GOAL ${widget.config.goalPoints}PTS',
         onLeft: () {
           widget.onButtonSound();
@@ -151,26 +139,9 @@ class _OptionsScreenState extends State<OptionsScreen> {
           widget.onConfigChanged(widget.config.copyWith(goalPointIndex: next));
         },
       ),
-      ..._stepperRow(
-        cx: cx,
-        cy: cy + 80,
-        label: widget.config.mode.label,
-        onLeft: () {
-          widget.onButtonSound();
-          widget.onConfigChanged(
-            widget.config.copyWith(mode: GameMode.classic),
-          );
-        },
-        onRight: () {
-          widget.onButtonSound();
-          widget.onConfigChanged(
-            widget.config.copyWith(mode: GameMode.special),
-          );
-        },
-      ),
-      // buttonNext (-50, +180) and buttonTutorial (+140, +180)
+      // Centered NEXT button
       Positioned(
-        left: cx - 50 - 126.5,
+        left: cx - 126.5,
         top: cy + 180 - 39,
         child: GestureDetector(
           onTap: () {
@@ -180,21 +151,11 @@ class _OptionsScreenState extends State<OptionsScreen> {
           child: Image.asset('assets/images/button_next.png', width: 253, height: 78),
         ),
       ),
-      Positioned(
-        left: cx + 140 - 51.5,
-        top: cy + 180 - 39,
-        child: GestureDetector(
-          onTap: () {
-            widget.onButtonSound();
-            _goToPage(3);
-          },
-          child: Image.asset('assets/images/button_tutorial.png', width: 103, height: 78),
-        ),
-      ),
     ];
   }
 
   List<Widget> _buildPage2(double cx, double cy) {
+    final isUnoX = widget.config.mode == GameMode.unoX;
     return [
       _centeredText(
         cx: cx,
@@ -202,39 +163,28 @@ class _OptionsScreenState extends State<OptionsScreen> {
         text: 'OPTIONS',
         fontSize: 60,
       ),
-      // Theme card preview at 1.3x scale (130x195)
-      Positioned(
-        left: cx - 65,
-        top: cy - 97.5,
-        child: UnoCardWidget(
-          card: _previewCard,
-          faceUp: _previewFaceUp,
-          showShadow: false,
-          width: GameConstants.cardWidth * 1.3,
-          height: GameConstants.cardHeight * 1.3,
-        ),
+      ..._stepperRow(
+        cx: cx,
+        cy: cy - 12,
+        label: widget.config.mode.label,
+        onLeft: () => _cycleMode(-1),
+        onRight: () => _cycleMode(1),
       ),
-      // Theme L/R arrows at x = +-120
-      Positioned(
-        left: cx - 120 - 29,
-        top: cy - 29,
-        child: GestureDetector(
-          onTap: () {
-            widget.onButtonSound();
-          },
-          child: Image.asset('assets/images/button_arrow_left.png', width: 58, height: 58),
+      if (isUnoX)
+        Positioned(
+          left: cx - 220,
+          right: cx - 220,
+          top: cy + 46,
+          child: Center(
+            child: Text(
+              _unoXNotice ? 'UNO X MODE COMING SOON!' : 'COMING SOON',
+              style: UnoTheme.textStyle(
+                fontSize: 22,
+                color: UnoTheme.highlightOrange,
+              ),
+            ),
+          ),
         ),
-      ),
-      Positioned(
-        left: cx + 120 - 28.5,
-        top: cy - 29,
-        child: GestureDetector(
-          onTap: () {
-            widget.onButtonSound();
-          },
-          child: Image.asset('assets/images/button_arrow_right.png', width: 57, height: 58),
-        ),
-      ),
       // buttonStart (-50, +180) and buttonTutorial (+140, +180)
       Positioned(
         left: cx - 50 - 126.5,
@@ -242,6 +192,10 @@ class _OptionsScreenState extends State<OptionsScreen> {
         child: GestureDetector(
           onTap: () {
             widget.onButtonSound();
+            if (isUnoX) {
+              setState(() => _unoXNotice = true);
+              return;
+            }
             widget.onStartGame();
           },
           child: Image.asset('assets/images/button_start.png', width: 253, height: 78),
@@ -262,6 +216,10 @@ class _OptionsScreenState extends State<OptionsScreen> {
   }
 
   List<Widget> _buildPage3(double cx, double cy) {
+    final maxPages = _tutorialMaxPages;
+    final page = _tutorialPage.clamp(1, maxPages);
+    final isUnoX = widget.config.mode == GameMode.unoX;
+
     return [
       Positioned(
         left: cx - 220,
@@ -275,7 +233,7 @@ class _OptionsScreenState extends State<OptionsScreen> {
         right: cx - 220,
         top: cy - 190,
         child: Text(
-          '$_tutorialPage/${GameConstants.totalTutorialPages}',
+          isUnoX ? 'UNO X' : '$page/$maxPages',
           style: UnoTheme.textStyle(fontSize: 40),
         ),
       ),
@@ -285,32 +243,42 @@ class _OptionsScreenState extends State<OptionsScreen> {
         width: 470,
         height: 255,
         child: Center(
-          child: Image.asset(
-            'assets/images/tutorial/item_tutorial_$_tutorialPage.png',
-            fit: BoxFit.contain,
-          ),
+          child: isUnoX
+              ? Text(
+                  'UNO X RULES\nCOMING SOON',
+                  textAlign: TextAlign.center,
+                  style: UnoTheme.textStyle(
+                    fontSize: 34,
+                    color: UnoTheme.highlightOrange,
+                    height: 1.3,
+                  ),
+                )
+              : Image.asset(
+                  'assets/images/tutorial/item_tutorial_$page.png',
+                  fit: BoxFit.contain,
+                ),
         ),
       ),
-      if (_tutorialPage > 1)
+      if (!isUnoX && page > 1)
         Positioned(
           left: cx - 255 - 29,
           top: cy - 29,
           child: GestureDetector(
             onTap: () {
               widget.onButtonSound();
-              setState(() => _tutorialPage--);
+              setState(() => _tutorialPage = page - 1);
             },
             child: Image.asset('assets/images/button_arrow_left.png', width: 58, height: 58),
           ),
         ),
-      if (_tutorialPage < GameConstants.totalTutorialPages)
+      if (!isUnoX && page < maxPages)
         Positioned(
           left: cx + 255 - 28.5,
           top: cy - 29,
           child: GestureDetector(
             onTap: () {
               widget.onButtonSound();
-              setState(() => _tutorialPage++);
+              setState(() => _tutorialPage = page + 1);
             },
             child: Image.asset('assets/images/button_arrow_right.png', width: 57, height: 58),
           ),

@@ -45,7 +45,6 @@ class _PlayerSeatChromeState extends State<PlayerSeatChrome>
     with TickerProviderStateMixin {
   late final AnimationController _blinkController;
   late final AnimationController _focusController;
-  late final AnimationController _arrowController;
   late final AnimationController _targetController;
 
   @override
@@ -60,11 +59,6 @@ class _PlayerSeatChromeState extends State<PlayerSeatChrome>
     _focusController = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 900),
-    );
-    _arrowController = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 500),
-      value: 1.0,
     );
     _targetController = AnimationController(
       vsync: this,
@@ -91,12 +85,6 @@ class _PlayerSeatChromeState extends State<PlayerSeatChrome>
         _blinkController.value = 1.0;
       }
     }
-    if (widget.isReversed != oldWidget.isReversed ||
-        (widget.hudVisible && !oldWidget.hudVisible)) {
-      _arrowController
-        ..reset()
-        ..forward();
-    }
     if (widget.showTargetBadge && !oldWidget.showTargetBadge) {
       _targetController
         ..reset()
@@ -108,7 +96,6 @@ class _PlayerSeatChromeState extends State<PlayerSeatChrome>
   void dispose() {
     _blinkController.dispose();
     _focusController.dispose();
-    _arrowController.dispose();
     _targetController.dispose();
     super.dispose();
   }
@@ -119,46 +106,44 @@ class _PlayerSeatChromeState extends State<PlayerSeatChrome>
 
     const gapY = GameConstants.cardHeight / 2 + 15; // 90
     const buttonSpace = 20.0;
-    const arrowTopBottom = 250.0;
-    const arrowLeftRight = 350.0;
 
     final Offset statsPos;
     final Offset badgePos;
     final Offset arrowPos;
     final double statsRotationRad;
-    final double arrowBaseRotRad;
+    final double arrowClockwiseTurns;
 
     switch (widget.direction) {
       case SeatDirection.bottom:
         statsPos = widget.seatCenter + const Offset(0, -gapY);
         badgePos = widget.seatCenter + const Offset(0, -(gapY + buttonSpace));
-        arrowPos = widget.seatCenter + const Offset(-arrowTopBottom, 0);
+        arrowPos = widget.seatCenter + const Offset(-126, -140); // (258, 720)
         statsRotationRad = 0;
-        arrowBaseRotRad = 0;
+        arrowClockwiseTurns = -0.25; // up-left
       case SeatDirection.top:
         statsPos = widget.seatCenter + const Offset(0, gapY);
         badgePos = widget.seatCenter + const Offset(0, gapY + buttonSpace);
-        arrowPos = widget.seatCenter + const Offset(arrowTopBottom, 0);
+        arrowPos = widget.seatCenter + const Offset(126, 140); // (510, 304)
         statsRotationRad = 0;
-        arrowBaseRotRad = math.pi;
+        arrowClockwiseTurns = 0.25; // down-right
       case SeatDirection.left:
         statsPos = widget.seatCenter + const Offset(gapY, 0);
         badgePos = widget.seatCenter + const Offset(gapY + buttonSpace, 0);
-        arrowPos = widget.seatCenter + const Offset(0, -arrowLeftRight);
+        arrowPos = widget.seatCenter + const Offset(127, -208); // (258, 304)
         statsRotationRad = math.pi / 2;
-        arrowBaseRotRad = math.pi / 2;
+        arrowClockwiseTurns = 0.0; // up-right (native asset direction)
       case SeatDirection.right:
         statsPos = widget.seatCenter + const Offset(-gapY, 0);
         badgePos = widget.seatCenter + const Offset(-(gapY + buttonSpace), 0);
-        arrowPos = widget.seatCenter + const Offset(0, arrowLeftRight);
+        arrowPos = widget.seatCenter + const Offset(-127, 208); // (510, 720)
         statsRotationRad = -math.pi / 2;
-        arrowBaseRotRad = -math.pi / 2;
+        arrowClockwiseTurns = 0.5; // down-left
     }
 
     return Stack(
       clipBehavior: Clip.none,
       children: [
-        // Stats bar (`item_player_line`, name, score)
+        // Stats bar (`item_player_line`, name, live card count & score)
         Positioned(
           left: statsPos.dx - 188,
           top: statsPos.dy - 24,
@@ -190,33 +175,23 @@ class _PlayerSeatChromeState extends State<PlayerSeatChrome>
           ),
         ),
 
-        // Turn direction arrow (`item_arrow.png`)
+        // Turn direction arrow (`item_arrow_sigle_small.png`) at inner corners
         Positioned(
-          left: arrowPos.dx - 19,
-          top: arrowPos.dy - 19,
-          width: 38,
-          height: 38,
+          left: arrowPos.dx - 17,
+          top: arrowPos.dy - 17,
+          width: 34,
+          height: 34,
           child: IgnorePointer(
-            child: AnimatedBuilder(
-              animation: _arrowController,
-              builder: (context, _) {
-                final t = _arrowController.value;
-                final animDeg = widget.isReversed
-                    ? 180.0 - 90.0 * t
-                    : -90.0 + 90.0 * t;
-                final animRad = animDeg * math.pi / 180.0;
-                return Transform.rotate(
-                  angle: arrowBaseRotRad + animRad,
-                  child: Transform.scale(
-                    scaleX: widget.isReversed ? -1.0 : 1.0,
-                    child: Image.asset(
-                      'assets/images/item_arrow.png',
-                      width: 38,
-                      height: 38,
-                    ),
-                  ),
-                );
-              },
+            child: AnimatedRotation(
+              turns: arrowClockwiseTurns + (widget.isReversed ? 0.5 : 0.0),
+              duration: const Duration(milliseconds: 350),
+              curve: Curves.easeOutCubic,
+              child: Image.asset(
+                'assets/images/item_arrow_sigle_small.png',
+                width: 34,
+                height: 34,
+                fit: BoxFit.contain,
+              ),
             ),
           ),
         ),
@@ -239,9 +214,29 @@ class _PlayerSeatChromeState extends State<PlayerSeatChrome>
         style: UnoTheme.textStyle(fontSize: 18),
       ),
     );
-    final scoreWidget = Text(
-      '${widget.player.score}PTS',
-      style: UnoTheme.textStyle(fontSize: 22),
+    final cardCountText = Text(
+      '${widget.player.hand.length}C',
+      style: UnoTheme.textStyle(fontSize: 20),
+    );
+    final separatorText = Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 5),
+      child: Text(
+        '|',
+        style: UnoTheme.textStyle(
+          fontSize: 20,
+          color: const Color(0xFF45D957),
+        ),
+      ),
+    );
+    final pointsText = Text(
+      '${widget.player.score}P',
+      style: UnoTheme.textStyle(fontSize: 20),
+    );
+    final statsWidget = Row(
+      mainAxisSize: MainAxisSize.min,
+      children: isFlippedTop
+          ? [pointsText, separatorText, cardCountText]
+          : [cardCountText, separatorText, pointsText],
     );
 
     return SizedBox(
@@ -258,8 +253,8 @@ class _PlayerSeatChromeState extends State<PlayerSeatChrome>
             child: Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: isFlippedTop
-                  ? [scoreWidget, nameWidget]
-                  : [nameWidget, scoreWidget],
+                  ? [statsWidget, nameWidget]
+                  : [nameWidget, statsWidget],
             ),
           ),
         ],
