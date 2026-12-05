@@ -241,7 +241,12 @@ void main() {
     });
 
     test('rapid double-tap on selectHumanTarget cannot double-resolve targeting', () async {
-      final c = await bootToHumanTurn(players: 3, mode: GameMode.special);
+      final events = <GameEvent>[];
+      final c = await bootToHumanTurn(
+        players: 3,
+        mode: GameMode.special,
+        events: events,
+      );
       const targetDraw = CardModel(id: 970, type: CardType.targeteddraw2);
       const filler = CardModel(
         id: 971,
@@ -258,15 +263,32 @@ void main() {
       await Future<void>.delayed(Duration.zero);
       expect(c.phase, GamePhase.targetingPlayer);
 
-      final p1Start = c.players[1].hand.length;
-      final p2Start = c.players[2].hand.length;
+      events.clear();
       await Future.wait([
         c.selectHumanTarget(1),
         c.selectHumanTarget(2),
       ]);
 
-      expect(c.players[2].hand.length, p2Start);
-      expect(c.players[1].hand.length, greaterThanOrEqualTo(p1Start + 1));
+      final lockedTargets = events
+          .whereType<TargetLockedEvent>()
+          .map((e) => e.targetPlayerIndex)
+          .toList();
+      expect(lockedTargets, isNotEmpty);
+      expect(lockedTargets.first, 1);
+      // Before any next card is played, only target 1 receives the forced +2 draw (target 2 is untouched).
+      final preNextPlayEvents = events.takeWhile((e) => e is! CardPlayedEvent).toList();
+      expect(
+        preNextPlayEvents.whereType<TargetLockedEvent>().map((e) => e.targetPlayerIndex),
+        [1],
+      );
+      expect(
+        preNextPlayEvents.whereType<CardDrawnEvent>().where((e) => e.playerIndex == 1).length,
+        2,
+      );
+      expect(
+        preNextPlayEvents.whereType<CardDrawnEvent>().where((e) => e.playerIndex == 2).length,
+        0,
+      );
       c.dispose();
     });
 

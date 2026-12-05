@@ -26,6 +26,7 @@ class GameScreen extends StatelessWidget {
     required this.showExitDialog,
     required this.onConfirmExit,
     required this.onCancelExit,
+    this.hintsEnabled = true,
   });
 
   final GameController controller;
@@ -33,6 +34,7 @@ class GameScreen extends StatelessWidget {
   final bool showExitDialog;
   final VoidCallback onConfirmExit;
   final VoidCallback onCancelExit;
+  final bool hintsEnabled;
 
   @override
   Widget build(BuildContext context) {
@@ -96,6 +98,10 @@ class GameScreen extends StatelessWidget {
                 badgePosOverride: geometry.seats[i].badgePos,
                 arrowPosOverride: geometry.seats[i].arrowPos,
                 barLength: geometry.seats[i].barLength,
+                cpuIntelligencePercent: players[i].isHuman
+                    ? null
+                    : controller.config.intelligenceForSeat(i),
+                hintsEnabled: hintsEnabled,
                 isCurrentTurn: controller.turn.currentPlayer == i &&
                     controller.phase != GamePhase.dealing &&
                     controller.phase != GamePhase.roundSummary,
@@ -189,7 +195,7 @@ class GameScreen extends StatelessWidget {
             cardHeight: pileCardH,
             rotationTurns: 0,
             faceUp: false,
-            highlighted: controller.canHumanTapDrawPile,
+            highlighted: hintsEnabled && controller.canHumanTapDrawPile,
             eliminated: false,
             onTap: controller.canHumanTapDrawPile
                 ? controller.drawHumanCard
@@ -326,7 +332,7 @@ class GameScreen extends StatelessWidget {
           cardHeight: handFit.cardHeight,
           rotationTurns: rotationTurns,
           faceUp: revealFaceUp,
-          highlighted: isHumanInteractive,
+          highlighted: hintsEnabled && isHumanInteractive,
           eliminated: !player.active &&
               controller.phase != GamePhase.roundSummary &&
               controller.phase != GamePhase.matchComplete,

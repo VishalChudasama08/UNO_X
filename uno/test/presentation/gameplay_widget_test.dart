@@ -49,9 +49,9 @@ void main() {
     await tester.pump();
 
     expect(find.text('PLAYER 1'), findsOneWidget);
-    expect(find.text('PLAYER 2'), findsOneWidget);
-    expect(find.text('PLAYER 3'), findsOneWidget);
-    expect(find.text('PLAYER 4'), findsOneWidget);
+    expect(find.text('PLAYER 2 (50%)'), findsOneWidget);
+    expect(find.text('PLAYER 3 (50%)'), findsOneWidget);
+    expect(find.text('PLAYER 4 (50%)'), findsOneWidget);
     expect(find.text('${controller.drawPile.length}'), findsWidgets);
     expect(find.text('${controller.discardPile.length}'), findsWidgets);
     expect(find.text('${controller.players[0].hand.length}C'), findsWidgets);

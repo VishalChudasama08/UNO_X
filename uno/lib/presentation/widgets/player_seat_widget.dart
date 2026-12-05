@@ -24,6 +24,8 @@ class PlayerSeatChrome extends StatefulWidget {
     this.badgePosOverride,
     this.arrowPosOverride,
     this.barLength = 376,
+    this.cpuIntelligencePercent,
+    this.hintsEnabled = true,
     this.onCallUno,
     this.onTapAim,
   });
@@ -42,6 +44,8 @@ class PlayerSeatChrome extends StatefulWidget {
   final Offset? badgePosOverride;
   final Offset? arrowPosOverride;
   final double barLength;
+  final int? cpuIntelligencePercent;
+  final bool hintsEnabled;
   final VoidCallback? onCallUno;
   final VoidCallback? onTapAim;
 
@@ -217,13 +221,17 @@ class _PlayerSeatChromeState extends State<PlayerSeatChrome>
 
   Widget _buildStatsContents() {
     final isFlippedTop = widget.direction == SeatDirection.top;
+    final displayName =
+        !widget.player.isHuman && widget.cpuIntelligencePercent != null
+            ? '${widget.player.name} (${widget.cpuIntelligencePercent}%)'
+            : widget.player.name;
 
     final nameWidget = FadeTransition(
       opacity: widget.isCurrentTurn
           ? _blinkController
           : const AlwaysStoppedAnimation(1.0),
       child: Text(
-        widget.player.name,
+        displayName,
         style: UnoTheme.textStyle(fontSize: 18),
       ),
     );
@@ -297,6 +305,7 @@ class _PlayerSeatChromeState extends State<PlayerSeatChrome>
         !widget.player.active;
 
     final shouldPulseUno =
+        widget.hintsEnabled &&
         widget.player.isHuman &&
         widget.player.hand.length == 1 &&
         !widget.player.unoCalled;

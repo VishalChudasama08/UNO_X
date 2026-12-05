@@ -224,6 +224,7 @@ class GameController {
         'playerCount': _config.playerCount,
         'goalPointIndex': _config.goalPointIndex,
         'mode': _config.mode.name,
+        'cpuIntelligences': _config.normalizedCpuIntelligences,
       },
       'phase': phase.name,
       'hudVisible': hudVisible,
@@ -252,6 +253,10 @@ class GameController {
       final cfgMap = data['config'] as Map<String, dynamic>;
       final modeName = cfgMap['mode'] as String;
       final restoredMode = GameMode.values.byName(modeName);
+      final rawCpuList = cfgMap['cpuIntelligences'];
+      final restoredCpuIntelligences = rawCpuList is List
+          ? rawCpuList.whereType<num>().map((e) => e.toInt()).toList()
+          : const <int>[];
       final restoredConfig = GameConfig(
         playerCount: (cfgMap['playerCount'] as num).toInt().clamp(
               GameConstants.minPlayers,
@@ -262,6 +267,7 @@ class GameController {
               GameConstants.goalPointOptions.length - 1,
             ),
         mode: restoredMode == GameMode.unoX ? GameMode.classic : restoredMode,
+        cpuIntelligences: restoredCpuIntelligences,
       );
 
       final savedPhase = GamePhase.values.byName(data['phase'] as String);
@@ -946,7 +952,9 @@ class GameController {
     final current = players[turn.currentPlayer];
     if (current.hand.length == 1 && !current.unoCalled && !turn.penalty) {
       if (current.index != 0) {
-        if (_cpuAi.shouldCallUno()) {
+        if (_cpuAi.shouldCallUno(
+          intelligence: _config.intelligenceForSeat(current.index),
+        )) {
           current.unoCalled = true;
           _emit(const SoundEvent(GameSound.call));
           _emit(UnoCalledEvent(playerIndex: current.index));
@@ -998,7 +1006,10 @@ class GameController {
       return; // wait for selectHumanColor()
     }
 
-    final chosen = _cpuAi.pickColor(players[turn.currentPlayer].hand);
+    final chosen = _cpuAi.pickColor(
+      players[turn.currentPlayer].hand,
+      intelligence: _config.intelligenceForSeat(turn.currentPlayer),
+    );
     final targetIndex = chosen.index;
     const roundMax = 2;
     for (var round = 0; round <= roundMax + 1; round++) {
@@ -1056,6 +1067,8 @@ class GameController {
     final targetIndex = _cpuAi.pickTargetOpponent(
       currentPlayer: turn.currentPlayer,
       players: players,
+      isReversed: turn.reverse,
+      intelligence: _config.intelligenceForSeat(turn.currentPlayer),
     );
     lockedTargetPlayerBadge = targetIndex;
     _emit(const SoundEvent(GameSound.target));
@@ -1166,7 +1179,10 @@ class GameController {
     while (_isValidSession(token)) {
       final giver = players[turn.currentPlayer];
       final targetIdx = turn.targetPlayer!;
-      final card = _cpuAi.pickCharityCard(giver.hand);
+      final card = _cpuAi.pickCharityCard(
+        giver.hand,
+        intelligence: _config.intelligenceForSeat(giver.index),
+      );
       turn.giveCards--;
       giver.hand.remove(card);
       players[targetIdx].hand.add(card);
@@ -1373,7 +1389,21 @@ class GameController {
         if (playable.isNotEmpty) {
           await _delay(delay);
           if (!_isValidSession(token)) return;
-          final chosen = _cpuAi.pickCard(playable);
+          final activeCount = players.where((p) => p.active).length;
+          final summaries = CpuAi.buildOpponentSummaries(
+            currentPlayer: turn.currentPlayer,
+            players: players,
+            isReversed: turn.reverse,
+          );
+          final chosen = _cpuAi.pickCard(
+            playable,
+            hand: currentPlayer.hand,
+            match: match,
+            opponents: summaries,
+            activePlayerCount: activeCount,
+            isFrozenColor: turn.frozenColor,
+            intelligence: _config.intelligenceForSeat(turn.currentPlayer),
+          );
           await _discardPlayerCard(token, turn.currentPlayer, chosen,
               flipReveal: true);
           return;

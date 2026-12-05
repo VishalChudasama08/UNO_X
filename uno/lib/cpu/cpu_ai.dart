@@ -1,55 +1,204 @@
 import 'dart:math';
 
+import '../core/configuration/game_config.dart';
 import '../engine/models/card_model.dart';
 import '../engine/models/player_state.dart';
+import '../engine/models/turn_state.dart';
+import '../engine/turns/turn_order_resolver.dart';
+import 'cpu_decision_evaluator.dart';
 
-/// CPU AI matching `tryAIMove`, `toggleColors`, `toggleTargetPlayers`, and `autoGiveCardToPlayer` in `game.js`.
+/// Intelligence-driven fair CPU decision maker (`0%` random legal play up to `100%` optimal play).
+/// Never accesses hidden opponent cards or draw pile contents.
 class CpuAi {
   CpuAi({Random? random}) : _random = random ?? Random();
 
   final Random _random;
 
-  /// Picks a uniformly random legal card (`tryAIMove`, `game.js:2416-2417`).
-  CardModel pickCard(List<CardModel> playableCards) {
-    final pool = List<CardModel>.from(playableCards)..shuffle(_random);
-    return pool.first;
-  }
-
-  /// Picks a color from colored cards in CPU's hand, falling back to any color (`toggleColors`, `game.js:1635-1649`).
-  CardColor pickColor(List<CardModel> hand) {
-    final possibleColors = <CardColor>[
-      for (final card in hand)
-        if (card.color != null) card.color!,
-    ];
-    if (possibleColors.isNotEmpty) {
-      possibleColors.shuffle(_random);
-      return possibleColors.first;
+  /// Picks a legal card from [playableCards] according to [intelligence] (`0..100`).
+  CardModel pickCard(
+    List<CardModel> playableCards, {
+    List<CardModel> hand = const [],
+    MatchState? match,
+    List<CpuOpponentSummary> opponents = const [],
+    int activePlayerCount = 2,
+    bool isFrozenColor = false,
+    int intelligence = GameConfig.defaultCpuIntelligence,
+  }) {
+    if (playableCards.length <= 1 || match == null || hand.isEmpty) {
+      final pool = List<CardModel>.from(playableCards)..shuffle(_random);
+      return pool.first;
     }
-    return CardColor.values[_random.nextInt(CardColor.values.length)];
+
+    return _selectByIntelligence<CardModel>(
+      candidates: playableCards,
+      intelligence: intelligence,
+      scorer: (card) => CpuDecisionEvaluator.scorePlayableCard(
+        card: card,
+        hand: hand,
+        match: match,
+        opponents: opponents,
+        activePlayerCount: activePlayerCount,
+        isFrozenColor: isFrozenColor,
+      ),
+    );
   }
 
-  /// Targets the active opponent with the fewest cards (`toggleTargetPlayers`, `game.js:1939-1947`).
+  /// Picks a color for Wild / Wild Draw 4 / Frozen Color according to [intelligence].
+  CardColor pickColor(
+    List<CardModel> hand, {
+    int intelligence = GameConfig.defaultCpuIntelligence,
+  }) {
+    final hasColoredCard = hand.any((c) => c.color != null);
+    if (!hasColoredCard) {
+      return CardColor.values[_random.nextInt(CardColor.values.length)];
+    }
+
+    return _selectByIntelligence<CardColor>(
+      candidates: CardColor.values,
+      intelligence: intelligence,
+      scorer: (color) => CpuDecisionEvaluator.scoreColorChoice(
+        color: color,
+        hand: hand,
+      ),
+    );
+  }
+
+  /// Targets an active opponent cleanly based on visible hand counts & [intelligence].
   int pickTargetOpponent({
     required int currentPlayer,
     required List<PlayerState> players,
+    bool isReversed = false,
+    int intelligence = GameConfig.defaultCpuIntelligence,
   }) {
-    final candidates = <PlayerState>[
-      for (final p in players)
-        if (p.index != currentPlayer && p.active) p,
-    ];
-    candidates.shuffle(_random);
-    candidates.sort((a, b) => a.hand.length.compareTo(b.hand.length));
-    return candidates.first.index;
+    final summaries = buildOpponentSummaries(
+      currentPlayer: currentPlayer,
+      players: players,
+      isReversed: isReversed,
+    );
+    final activeSummaries = summaries.where((s) => s.active).toList();
+    if (activeSummaries.isEmpty) return currentPlayer;
+
+    final chosen = _selectByIntelligence<CpuOpponentSummary>(
+      candidates: activeSummaries,
+      intelligence: intelligence,
+      scorer: (opp) => CpuDecisionEvaluator.scoreTargetOpponent(
+        opponent: opp,
+        prioritizeNextTurn: true,
+      ),
+    );
+    return chosen.seatIndex;
   }
 
-  /// Decides whether the CPU calls "UNO" before ending a 1-card turn so
-  /// missed-UNO 2-card penalties apply to CPU as well as the human player.
-  bool shouldCallUno({double callProbability = 0.8}) =>
-      _random.nextDouble() < callProbability;
+  /// Decides whether the CPU calls "UNO" before ending a 1-card turn.
+  /// Higher intelligence reduces careless missed-UNO mistakes while remaining fair.
+  bool shouldCallUno({
+    double? callProbability,
+    int intelligence = GameConfig.defaultCpuIntelligence,
+  }) {
+    final pct = intelligence.clamp(0, 100) / 100.0;
+    final prob = callProbability ?? (0.55 + pct * 0.40); // 55% at 0% .. 95% at 100%
+    return _random.nextDouble() < prob;
+  }
 
-  /// Picks a random card from CPU's hand for `charity` (`autoGiveCardToPlayer`, `game.js:1813-1815`).
-  CardModel pickCharityCard(List<CardModel> hand) {
-    final pool = List<CardModel>.from(hand)..shuffle(_random);
-    return pool.first;
+  /// Picks a card from CPU's own hand to give away during `charity`.
+  CardModel pickCharityCard(
+    List<CardModel> hand, {
+    int intelligence = GameConfig.defaultCpuIntelligence,
+  }) {
+    if (hand.length <= 1) return hand.first;
+    return _selectByIntelligence<CardModel>(
+      candidates: hand,
+      intelligence: intelligence,
+      scorer: (card) => CpuDecisionEvaluator.scoreCharityGiveaway(
+        card: card,
+        hand: hand,
+      ),
+    );
+  }
+
+  /// Builds strictly non-peeking summaries (only seat index, active state, and hand count).
+  static List<CpuOpponentSummary> buildOpponentSummaries({
+    required int currentPlayer,
+    required List<PlayerState> players,
+    required bool isReversed,
+  }) {
+    if (players.isEmpty) return const [];
+    final nextIdx = TurnOrderResolver.findNextActivePlayer(
+      currentPlayer: currentPlayer,
+      players: players,
+      isReversed: isReversed,
+    );
+    final prevIdx = TurnOrderResolver.findNextActivePlayer(
+      currentPlayer: currentPlayer,
+      players: players,
+      isReversed: !isReversed,
+    );
+
+    return [
+      for (final p in players)
+        if (p.index != currentPlayer)
+          CpuOpponentSummary(
+            seatIndex: p.index,
+            cardCount: p.hand.length,
+            active: p.active,
+            isNextPlayer: p.index == nextIdx,
+            isPreviousPlayer: p.index == prevIdx,
+          ),
+    ];
+  }
+
+  T _selectByIntelligence<T>({
+    required List<T> candidates,
+    required int intelligence,
+    required double Function(T item) scorer,
+  }) {
+    final pool = List<T>.from(candidates)..shuffle(_random);
+    if (pool.length <= 1) return pool.first;
+
+    final pct = intelligence.clamp(0, 100);
+    if (pct == 0) {
+      return pool.first;
+    }
+
+    final scores = <double>[for (final item in pool) scorer(item)];
+    var minScore = scores.first;
+    var maxScore = scores.first;
+    var maxIndex = 0;
+    for (var i = 1; i < scores.length; i++) {
+      if (scores[i] < minScore) minScore = scores[i];
+      if (scores[i] > maxScore) {
+        maxScore = scores[i];
+        maxIndex = i;
+      }
+    }
+
+    final spread = maxScore - minScore;
+    if (spread < 1e-6) {
+      return pool.first;
+    }
+    if (pct == 100) {
+      return pool[maxIndex];
+    }
+
+    final scale = max(spread, 45.0);
+    final p = pct / 100.0;
+    final beta = p * p * 7.0 + p * 1.5; // 25%->0.81, 50%->2.50, 75%->5.06
+    final weights = <double>[];
+    var totalWeight = 0.0;
+    for (final s in scores) {
+      final normalized = (s - minScore) / scale;
+      final w = exp(beta * normalized);
+      weights.add(w);
+      totalWeight += w;
+    }
+
+    var roll = _random.nextDouble() * totalWeight;
+    for (var i = 0; i < pool.length; i++) {
+      roll -= weights[i];
+      if (roll <= 0) {
+        return pool[i];
+      }
+    }
+    return pool.last;
   }
 }

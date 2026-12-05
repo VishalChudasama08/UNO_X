@@ -47,6 +47,7 @@ class _UnoAppState extends State<UnoApp> with WidgetsBindingObserver {
   Timer? _bannerClearTimer;
   bool _showExitDialog = false;
   bool _showAppExitDialog = false;
+  bool _hintsEnabled = true;
   bool _precached = false;
 
   @override
@@ -86,6 +87,14 @@ class _UnoAppState extends State<UnoApp> with WidgetsBindingObserver {
 
   Future<void> _initApp() async {
     await _audioService.init();
+    if (mounted) {
+      final savedCpu = _settingsStore.cpuIntelligences;
+      final savedHints = _settingsStore.hintsEnabled;
+      setState(() {
+        _config = _config.copyWith(cpuIntelligences: savedCpu);
+        _hintsEnabled = savedHints;
+      });
+    }
     await _restoreSavedMatchIfAny();
     await _audioService.startMusicLoop();
   }
@@ -211,6 +220,13 @@ class _UnoAppState extends State<UnoApp> with WidgetsBindingObserver {
     _goToScreen(AppScreen.main);
   }
 
+  void _toggleHints() {
+    final next = !_hintsEnabled;
+    _audioService.playSfx(GameSound.button);
+    setState(() => _hintsEnabled = next);
+    unawaited(_settingsStore.setHintsEnabled(next));
+  }
+
   void _handleSystemBack() {
     switch (_screen) {
       case AppScreen.game:
@@ -270,6 +286,8 @@ class _UnoAppState extends State<UnoApp> with WidgetsBindingObserver {
               _showAppExitDialog ||
               _screen == AppScreen.result,
           gameConfig: _config,
+          hintsEnabled: _hintsEnabled,
+          onToggleHints: _toggleHints,
           onExitPressed: _openGamePauseDialog,
           child: AnimatedSwitcher(
             duration: const Duration(milliseconds: GameConstants.pageFadeMs),
@@ -303,7 +321,13 @@ class _UnoAppState extends State<UnoApp> with WidgetsBindingObserver {
               AppScreen.options => OptionsScreen(
                   key: _optionsKey,
                   config: _config,
-                  onConfigChanged: (c) => setState(() => _config = c),
+                  onConfigChanged: (c) {
+                    setState(() => _config = c);
+                    unawaited(
+                      _settingsStore
+                          .setCpuIntelligences(c.normalizedCpuIntelligences),
+                    );
+                  },
                   onButtonSound: () => _audioService.playSfx(GameSound.button),
                   onFlipSound: () => _audioService.playSfx(GameSound.cardFlip),
                   onStartGame: _startMatch,
@@ -313,6 +337,7 @@ class _UnoAppState extends State<UnoApp> with WidgetsBindingObserver {
                   controller: _gameController,
                   activeStatusBanner: _activeStatusBanner,
                   showExitDialog: _showExitDialog,
+                  hintsEnabled: _hintsEnabled,
                   onConfirmExit: _confirmExitToMenu,
                   onCancelExit: _resumeFromPauseDialog,
                 ),

@@ -32,6 +32,7 @@ class OptionsScreenState extends State<OptionsScreen> {
   int _lastOptionPage = 2;
   int _tutorialPage = 1;
   bool _unoXNotice = false;
+  bool _cpuExpanded = false;
 
   /// Handles Android system Back step-by-step across Options & Tutorial pages.
   bool handleBack() {
@@ -125,7 +126,7 @@ class OptionsScreenState extends State<OptionsScreen> {
             GameConstants.minPlayers,
             widget.config.playerCount - 1,
           );
-          widget.onConfigChanged(widget.config.copyWith(playerCount: next));
+          widget.onConfigChanged(widget.config.withPlayerCount(next));
         },
         onRight: () {
           widget.onButtonSound();
@@ -133,7 +134,7 @@ class OptionsScreenState extends State<OptionsScreen> {
             GameConstants.maxPlayers,
             widget.config.playerCount + 1,
           );
-          widget.onConfigChanged(widget.config.copyWith(playerCount: next));
+          widget.onConfigChanged(widget.config.withPlayerCount(next));
         },
       ),
       ..._stepperRow(
@@ -171,6 +172,7 @@ class OptionsScreenState extends State<OptionsScreen> {
 
   List<Widget> _buildPage2(double cx, double cy) {
     final isUnoX = widget.config.mode == GameMode.unoX;
+    final modeCy = _cpuExpanded ? cy - 92 : cy - 52;
     return [
       _centeredText(
         cx: cx,
@@ -180,26 +182,27 @@ class OptionsScreenState extends State<OptionsScreen> {
       ),
       ..._stepperRow(
         cx: cx,
-        cy: cy - 12,
+        cy: modeCy,
         label: widget.config.mode.label,
         onLeft: () => _cycleMode(-1),
         onRight: () => _cycleMode(1),
       ),
       if (isUnoX)
         Positioned(
-          left: cx - 220,
-          right: cx - 220,
-          top: cy + 46,
+          left: cx - 218,
+          right: cx - 218,
+          top: _cpuExpanded ? cy - 56 : cy + 74,
           child: Center(
             child: Text(
               _unoXNotice ? 'UNO X MODE COMING SOON!' : 'COMING SOON',
               style: UnoTheme.textStyle(
-                fontSize: 22,
+                fontSize: _cpuExpanded ? 15 : 21,
                 color: UnoTheme.highlightOrange,
               ),
             ),
           ),
         ),
+      _buildCpuIntelligenceSection(cx, cy),
       // buttonStart (-50, +180) and buttonTutorial (+140, +180)
       Positioned(
         left: cx - 50 - 126.5,
@@ -228,6 +231,191 @@ class OptionsScreenState extends State<OptionsScreen> {
         ),
       ),
     ];
+  }
+
+  Widget _buildCpuIntelligenceSection(double cx, double cy) {
+    final intelligences = widget.config.normalizedCpuIntelligences;
+    final avgPercent = intelligences.isEmpty
+        ? GameConfig.defaultCpuIntelligence
+        : (intelligences.reduce((a, b) => a + b) / intelligences.length)
+            .round();
+
+    void toggleExpanded() {
+      widget.onButtonSound();
+      setState(() => _cpuExpanded = !_cpuExpanded);
+    }
+
+    if (!_cpuExpanded) {
+      return Positioned(
+        left: cx - 218,
+        top: cy + 8,
+        width: 436,
+        height: 52,
+        child: Material(
+          color: Colors.transparent,
+          child: InkWell(
+            key: const ValueKey('cpu_intelligence_toggle'),
+            borderRadius: BorderRadius.circular(14),
+            onTap: toggleExpanded,
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              decoration: BoxDecoration(
+                color: UnoTheme.panelDarkBlue.withValues(alpha: 0.92),
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(color: Colors.white70, width: 2),
+              ),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      'CPU INTELLIGENCE',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: UnoTheme.textStyle(fontSize: 20),
+                    ),
+                  ),
+                  Text(
+                    'AVG $avgPercent%',
+                    style: UnoTheme.textStyle(
+                      fontSize: 16,
+                      color: UnoTheme.highlightOrange,
+                    ),
+                  ),
+                  const SizedBox(width: 6),
+                  const Icon(
+                    Icons.keyboard_arrow_down_rounded,
+                    color: Colors.white,
+                    size: 28,
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    return Positioned(
+      left: cx - 218,
+      top: cy - 34,
+      width: 436,
+      height: 166,
+      child: Container(
+        key: const ValueKey('cpu_intelligence_panel'),
+        decoration: BoxDecoration(
+          color: UnoTheme.panelDarkBlue.withValues(alpha: 0.94),
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: Colors.white70, width: 2),
+        ),
+        child: Column(
+          children: [
+            Material(
+              color: Colors.transparent,
+              child: InkWell(
+                key: const ValueKey('cpu_intelligence_toggle'),
+                borderRadius: const BorderRadius.vertical(
+                  top: Radius.circular(12),
+                ),
+                onTap: toggleExpanded,
+                child: SizedBox(
+                  height: 36,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 14),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            'CPU INTELLIGENCE',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: UnoTheme.textStyle(fontSize: 18),
+                          ),
+                        ),
+                        const Icon(
+                          Icons.keyboard_arrow_up_rounded,
+                          color: Colors.white,
+                          size: 26,
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            const Divider(height: 1, thickness: 1, color: Colors.white24),
+            Expanded(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 2),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    for (var i = 0; i < intelligences.length; i++)
+                      SizedBox(
+                        height: 40,
+                        child: Row(
+                          children: [
+                            SizedBox(
+                              width: 96,
+                              child: Text(
+                                'PLAYER ${i + 2}',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: UnoTheme.textStyle(fontSize: 16),
+                              ),
+                            ),
+                            Expanded(
+                              child: SliderTheme(
+                                data: SliderTheme.of(context).copyWith(
+                                  trackHeight: 4.5,
+                                  thumbShape: const RoundSliderThumbShape(
+                                    enabledThumbRadius: 7.5,
+                                  ),
+                                  overlayShape: const RoundSliderOverlayShape(
+                                    overlayRadius: 13,
+                                  ),
+                                  activeTrackColor: UnoTheme.highlightOrange,
+                                  inactiveTrackColor: Colors.white24,
+                                  thumbColor: Colors.white,
+                                ),
+                                child: Slider(
+                                  key: ValueKey('cpu_slider_$i'),
+                                  value: intelligences[i].toDouble(),
+                                  min: 0,
+                                  max: 100,
+                                  onChanged: (value) {
+                                    widget.onConfigChanged(
+                                      widget.config.withCpuIntelligence(
+                                        i,
+                                        value.round(),
+                                      ),
+                                    );
+                                  },
+                                ),
+                              ),
+                            ),
+                            SizedBox(
+                              width: 54,
+                              child: Text(
+                                '${intelligences[i]}%',
+                                key: ValueKey('cpu_value_$i'),
+                                textAlign: TextAlign.right,
+                                style: UnoTheme.textStyle(
+                                  fontSize: 17,
+                                  color: UnoTheme.highlightOrange,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
   }
 
   List<Widget> _buildPage3(double cx, double cy) {

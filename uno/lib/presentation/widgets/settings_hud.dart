@@ -10,11 +10,15 @@ class SettingsHud extends StatefulWidget {
     super.key,
     required this.audioService,
     required this.inGame,
+    this.hintsEnabled = true,
+    this.onToggleHints,
     this.onExitPressed,
   });
 
   final AudioService audioService;
   final bool inGame;
+  final bool hintsEnabled;
+  final VoidCallback? onToggleHints;
   final VoidCallback? onExitPressed;
 
   @override
@@ -88,6 +92,17 @@ class _SettingsHudState extends State<SettingsHud> {
                     },
                   ),
                 ],
+              ),
+              const SizedBox(height: 8),
+              _HintToggleRow(
+                enabled: widget.hintsEnabled,
+                onTap: () {
+                  if (widget.onToggleHints != null) {
+                    widget.onToggleHints!();
+                  } else {
+                    widget.audioService.playSfx(GameSound.button);
+                  }
+                },
               ),
               if (widget.inGame) ...[
                 const SizedBox(height: 8),
@@ -176,4 +191,122 @@ class _CompactVolumeSlider extends StatelessWidget {
       ),
     );
   }
+}
+
+class _HintToggleRow extends StatelessWidget {
+  const _HintToggleRow({
+    required this.enabled,
+    required this.onTap,
+  });
+
+  final bool enabled;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      button: true,
+      toggled: enabled,
+      label: enabled ? 'Disable Hints' : 'Enable Hints',
+      child: GestureDetector(
+        key: const ValueKey('settings_hint_button'),
+        onTap: onTap,
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              width: 96,
+              height: 30,
+              padding: const EdgeInsets.symmetric(horizontal: 8),
+              decoration: BoxDecoration(
+                color: UnoTheme.panelDarkBlue.withValues(alpha: 0.9),
+                borderRadius: BorderRadius.circular(15),
+                border: Border.all(
+                  color: enabled ? UnoTheme.highlightOrange : Colors.white54,
+                  width: 1.5,
+                ),
+              ),
+              alignment: Alignment.center,
+              child: Text(
+                enabled ? 'HINT ON' : 'HINT OFF',
+                maxLines: 1,
+                style: UnoTheme.textStyle(
+                  fontSize: 13,
+                  color: enabled ? Colors.white : Colors.white60,
+                ),
+              ),
+            ),
+            const SizedBox(width: 6),
+            SizedBox(
+              width: 44,
+              height: 44,
+              child: Stack(
+                alignment: Alignment.center,
+                children: [
+                  CustomPaint(
+                    size: const Size(44, 44),
+                    painter: const _HudDiscPainter(),
+                  ),
+                  Icon(
+                    enabled
+                        ? Icons.lightbulb_rounded
+                        : Icons.lightbulb_outline_rounded,
+                    size: 22,
+                    color: enabled ? UnoTheme.highlightOrange : Colors.white70,
+                  ),
+                  if (!enabled)
+                    Transform.rotate(
+                      angle: -0.785398, // -45 deg slash matching muted icons
+                      child: Container(
+                        width: 24,
+                        height: 2.5,
+                        decoration: BoxDecoration(
+                          color: Colors.white,
+                          borderRadius: BorderRadius.circular(2),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _HudDiscPainter extends CustomPainter {
+  const _HudDiscPainter();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final center = Offset(size.width / 2, size.height / 2);
+    final radius = size.width / 2;
+
+    canvas.drawCircle(center, radius - 0.5, Paint()..color = Colors.white);
+    canvas.drawCircle(
+      center,
+      radius - 3.5,
+      Paint()..color = const Color(0xFF062758),
+    );
+
+    final innerRect = Rect.fromCircle(center: center, radius: radius - 5.0);
+    canvas.save();
+    canvas.clipPath(Path()..addOval(innerRect));
+    canvas.drawRect(
+      innerRect,
+      Paint()..color = const Color(0xFF0A4086),
+    );
+    final upperLeft = Path()
+      ..moveTo(innerRect.left, innerRect.top)
+      ..lineTo(innerRect.right, innerRect.top)
+      ..lineTo(innerRect.left, innerRect.bottom)
+      ..close();
+    canvas.drawPath(upperLeft, Paint()..color = const Color(0xFF1265C4));
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(covariant _HudDiscPainter oldDelegate) => false;
 }

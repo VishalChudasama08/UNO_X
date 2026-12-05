@@ -20,6 +20,8 @@ class UnoStage extends StatelessWidget {
     this.inGame = false,
     this.showPopScrim = false,
     this.gameConfig,
+    this.hintsEnabled = true,
+    this.onToggleHints,
     this.onExitPressed,
   });
 
@@ -28,6 +30,8 @@ class UnoStage extends StatelessWidget {
   final bool inGame;
   final bool showPopScrim;
   final GameConfig? gameConfig;
+  final bool hintsEnabled;
+  final VoidCallback? onToggleHints;
   final VoidCallback? onExitPressed;
 
   static StageGeometry computeGeometry(Size available) {
@@ -91,6 +95,8 @@ class UnoStage extends StatelessWidget {
                           child: SettingsHud(
                             audioService: audioService,
                             inGame: true,
+                            hintsEnabled: hintsEnabled,
+                            onToggleHints: onToggleHints,
                             onExitPressed: onExitPressed,
                           ),
                         ),
@@ -123,6 +129,8 @@ class UnoStage extends StatelessWidget {
                               child: SettingsHud(
                                 audioService: audioService,
                                 inGame: false,
+                                hintsEnabled: hintsEnabled,
+                                onToggleHints: onToggleHints,
                                 onExitPressed: onExitPressed,
                               ),
                             ),
