@@ -43,8 +43,10 @@ class _UnoAppState extends State<UnoApp> with WidgetsBindingObserver {
 
   AppScreen _screen = AppScreen.main;
   GameConfig _config = const GameConfig();
-  StatusBannerEvent? _activeStatusBanner;
+  final ValueNotifier<StatusBannerEvent?> _statusBannerNotifier =
+      ValueNotifier<StatusBannerEvent?>(null);
   Timer? _bannerClearTimer;
+  Timer? _persistDebounceTimer;
   bool _showExitDialog = false;
   bool _showAppExitDialog = false;
   bool _hintsEnabled = true;
@@ -115,7 +117,21 @@ class _UnoAppState extends State<UnoApp> with WidgetsBindingObserver {
     }
   }
 
+  void _schedulePersistActiveMatch() {
+    if (_screen != AppScreen.game || !_gameController.shouldPersistSnapshot) {
+      return;
+    }
+    _persistDebounceTimer?.cancel();
+    _persistDebounceTimer = Timer(const Duration(milliseconds: 60), () {
+      if (mounted) {
+        unawaited(_persistActiveMatch());
+      }
+    });
+  }
+
   Future<void> _persistActiveMatch() async {
+    _persistDebounceTimer?.cancel();
+    _persistDebounceTimer = null;
     if (_screen != AppScreen.game) return;
     final snapshot = _gameController.exportSnapshot();
     if (snapshot != null) {
@@ -148,19 +164,19 @@ class _UnoAppState extends State<UnoApp> with WidgetsBindingObserver {
     if (!mounted) return;
     if (_screen == AppScreen.game &&
         _gameController.phase == GamePhase.matchComplete) {
+      _persistDebounceTimer?.cancel();
+      _persistDebounceTimer = null;
       unawaited(_matchStateStore.clearMatchSnapshot());
+      _statusBannerNotifier.value = null;
       setState(() {
         _showExitDialog = false;
-        _activeStatusBanner = null;
         _screen = AppScreen.result;
       });
       return;
     }
-    if (_screen == AppScreen.game &&
-        _gameController.phase != GamePhase.idle) {
-      unawaited(_persistActiveMatch());
+    if (_screen == AppScreen.game && _gameController.shouldPersistSnapshot) {
+      _schedulePersistActiveMatch();
     }
-    setState(() {});
   }
 
   void _onGameEvent(GameEvent event) {
@@ -170,12 +186,12 @@ class _UnoAppState extends State<UnoApp> with WidgetsBindingObserver {
         unawaited(_audioService.playSfx(event.sound));
       case StatusBannerEvent():
         _bannerClearTimer?.cancel();
-        setState(() => _activeStatusBanner = event);
+        _statusBannerNotifier.value = event;
         _bannerClearTimer = Timer(
           const Duration(milliseconds: GameConstants.statusLockMs),
           () {
             if (mounted) {
-              setState(() => _activeStatusBanner = null);
+              _statusBannerNotifier.value = null;
             }
           },
         );
@@ -185,11 +201,11 @@ class _UnoAppState extends State<UnoApp> with WidgetsBindingObserver {
   }
 
   void _goToScreen(AppScreen next) {
+    _statusBannerNotifier.value = null;
     setState(() {
       _screen = next;
       _showExitDialog = false;
       _showAppExitDialog = false;
-      _activeStatusBanner = null;
     });
   }
 
@@ -215,6 +231,8 @@ class _UnoAppState extends State<UnoApp> with WidgetsBindingObserver {
   void _confirmExitToMenu() {
     _audioService.playSfx(GameSound.button);
     _bannerClearTimer?.cancel();
+    _persistDebounceTimer?.cancel();
+    _persistDebounceTimer = null;
     unawaited(_matchStateStore.clearMatchSnapshot());
     _gameController.stopMatch();
     _goToScreen(AppScreen.main);
@@ -257,6 +275,8 @@ class _UnoAppState extends State<UnoApp> with WidgetsBindingObserver {
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _bannerClearTimer?.cancel();
+    _persistDebounceTimer?.cancel();
+    _statusBannerNotifier.dispose();
     _gameController.dispose();
     _audioService.dispose();
     super.dispose();
@@ -335,7 +355,7 @@ class _UnoAppState extends State<UnoApp> with WidgetsBindingObserver {
               AppScreen.game => GameScreen(
                   key: const ValueKey('screen_game'),
                   controller: _gameController,
-                  activeStatusBanner: _activeStatusBanner,
+                  statusBannerListenable: _statusBannerNotifier,
                   showExitDialog: _showExitDialog,
                   hintsEnabled: _hintsEnabled,
                   onConfirmExit: _confirmExitToMenu,

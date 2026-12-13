@@ -18,6 +18,84 @@ class CpuOpponentSummary {
   final bool isPreviousPlayer;
 }
 
+/// Precomputed table & hand summary shared across all candidate plays in a single CPU turn.
+class CpuTurnContext {
+  CpuTurnContext._({
+    required this.handLength,
+    required this.minOpponentCards,
+    required this.nextCards,
+    required this.prevCards,
+    required this.nextDanger,
+    required this.globalDanger,
+    required this.hasNonSpecialInHand,
+    required this.colorCounts,
+    required this.handIds,
+  });
+
+  factory CpuTurnContext.from({
+    required List<CardModel> hand,
+    required List<CpuOpponentSummary> opponents,
+  }) {
+    var minOpp = 7;
+    var foundActive = false;
+    int? nextCards;
+    int? prevCards;
+
+    for (final opp in opponents) {
+      if (!opp.active) continue;
+      if (!foundActive || opp.cardCount < minOpp) {
+        minOpp = opp.cardCount;
+        foundActive = true;
+      }
+      if (opp.isNextPlayer && nextCards == null) {
+        nextCards = opp.cardCount;
+      }
+      if (opp.isPreviousPlayer && prevCards == null) {
+        prevCards = opp.cardCount;
+      }
+    }
+
+    final resolvedNext = nextCards ?? minOpp;
+    final resolvedPrev = prevCards ?? minOpp;
+    final colorCounts = List<int>.filled(CardColor.values.length, 0);
+    final handIds = <int>{};
+    var hasNonSpecial = false;
+
+    for (final c in hand) {
+      handIds.add(c.id);
+      if (!c.type.isWildOrSpecial) {
+        hasNonSpecial = true;
+      }
+      final color = c.color;
+      if (color != null) {
+        colorCounts[color.index]++;
+      }
+    }
+
+    return CpuTurnContext._(
+      handLength: hand.length,
+      minOpponentCards: minOpp,
+      nextCards: resolvedNext,
+      prevCards: resolvedPrev,
+      nextDanger: resolvedNext <= 2 ? (3 - resolvedNext) * 26.0 : 0.0,
+      globalDanger: minOpp <= 2 ? (3 - minOpp) * 22.0 : 0.0,
+      hasNonSpecialInHand: hasNonSpecial,
+      colorCounts: colorCounts,
+      handIds: handIds,
+    );
+  }
+
+  final int handLength;
+  final int minOpponentCards;
+  final int nextCards;
+  final int prevCards;
+  final double nextDanger;
+  final double globalDanger;
+  final bool hasNonSpecialInHand;
+  final List<int> colorCounts;
+  final Set<int> handIds;
+}
+
 /// Evaluates legal UNO moves, wild color choices, targets, and charity gifts
 /// using strictly visible table state and the CPU's own hand.
 class CpuDecisionEvaluator {
@@ -32,8 +110,25 @@ class CpuDecisionEvaluator {
     required int activePlayerCount,
     required bool isFrozenColor,
   }) {
-    final activeOpponents = opponents.where((o) => o.active).toList();
-    final remainingCount = hand.length - 1;
+    final context = CpuTurnContext.from(hand: hand, opponents: opponents);
+    return scorePlayableCardWithContext(
+      card: card,
+      hand: hand,
+      context: context,
+      activePlayerCount: activePlayerCount,
+      isFrozenColor: isFrozenColor,
+    );
+  }
+
+  /// Scores a candidate card reusing precomputed [context] across all legal plays.
+  static double scorePlayableCardWithContext({
+    required CardModel card,
+    required List<CardModel> hand,
+    required CpuTurnContext context,
+    required int activePlayerCount,
+    required bool isFrozenColor,
+  }) {
+    final remainingCount = context.handLength - 1;
 
     // Immediate winning card outranks everything.
     if (remainingCount == 0) {
@@ -41,20 +136,11 @@ class CpuDecisionEvaluator {
     }
 
     var score = 0.0;
-
-    final nextOpponent = _findNextOpponent(activeOpponents);
-    final prevOpponent = _findPreviousOpponent(activeOpponents);
-    final minOpponentCards = activeOpponents.isEmpty
-        ? 7
-        : activeOpponents
-            .map((o) => o.cardCount)
-            .reduce((a, b) => a < b ? a : b);
-    final nextCards = nextOpponent?.cardCount ?? minOpponentCards;
-    final prevCards = prevOpponent?.cardCount ?? minOpponentCards;
-
-    final nextDanger = nextCards <= 2 ? (3 - nextCards) * 26.0 : 0.0;
-    final globalDanger =
-        minOpponentCards <= 2 ? (3 - minOpponentCards) * 22.0 : 0.0;
+    final minOpponentCards = context.minOpponentCards;
+    final nextCards = context.nextCards;
+    final prevCards = context.prevCards;
+    final nextDanger = context.nextDanger;
+    final globalDanger = context.globalDanger;
 
     // 1. Tactical action / special card timing.
     switch (card.type) {
@@ -94,7 +180,7 @@ class CpuDecisionEvaluator {
       case CardType.wild:
         if (minOpponentCards <= 2 && remainingCount <= 2) {
           score += 26.0;
-        } else if (hand.any((c) => !c.type.isWildOrSpecial)) {
+        } else if (context.hasNonSpecialInHand) {
           // Conserve versatile Wilds when colored options exist.
           score -= 20.0;
         } else {
@@ -117,7 +203,7 @@ class CpuDecisionEvaluator {
         score += minOpponentCards <= 2 ? (46.0 + globalDanger) : 14.0;
       case CardType.charity:
         // Nets -1 extra card (total -2 + 1 played) when shedding weak cards.
-        score += hand.length >= 3 ? 28.0 : 8.0;
+        score += context.handLength >= 3 ? 28.0 : 8.0;
       case CardType.truesight:
         score += minOpponentCards <= 3 ? 16.0 : -4.0;
       case CardType.oneforme:
@@ -127,24 +213,27 @@ class CpuDecisionEvaluator {
 
     // 2. Hand color alignment (steer table toward CPU's strongest color).
     if (card.color != null && !isFrozenColor) {
-      final sameColorInRemaining = hand
-          .where((c) => c.id != card.id && c.color == card.color)
-          .length;
+      final totalColor = context.colorCounts[card.color!.index];
+      final sameColorInRemaining =
+          context.handIds.contains(card.id) ? totalColor - 1 : totalColor;
       score += sameColorInRemaining * 7.5;
     }
 
     // 3. Two-card lookahead: set up a strong final UNO card.
     if (remainingCount == 1) {
-      final finalCard = hand.firstWhere((c) => c.id != card.id);
-      if (finalCard.type.isWildOrSpecial) {
-        score += 48.0;
-      } else if (card.color != null && finalCard.color == card.color) {
-        score += 42.0;
-      } else if (card.numberValue != null &&
-          finalCard.numberValue == card.numberValue) {
-        score += 38.0;
-      } else if (card.type.isColoredAction && finalCard.type == card.type) {
-        score += 38.0;
+      for (final finalCard in hand) {
+        if (finalCard.id == card.id) continue;
+        if (finalCard.type.isWildOrSpecial) {
+          score += 48.0;
+        } else if (card.color != null && finalCard.color == card.color) {
+          score += 42.0;
+        } else if (card.numberValue != null &&
+            finalCard.numberValue == card.numberValue) {
+          score += 38.0;
+        } else if (card.type.isColoredAction && finalCard.type == card.type) {
+          score += 38.0;
+        }
+        break;
       }
     }
 
@@ -198,27 +287,14 @@ class CpuDecisionEvaluator {
       score -= 28.0; // Prefer keeping defensive skips/reverses/+2.
     }
     if (card.color != null) {
-      final suitMatches = hand
-          .where((c) => c.id != card.id && c.color == card.color)
-          .length;
+      var suitMatches = 0;
+      for (final c in hand) {
+        if (c.id != card.id && c.color == card.color) {
+          suitMatches++;
+        }
+      }
       score -= suitMatches * 8.0; // Give away orphan off-color cards first.
     }
     return score;
-  }
-
-  static CpuOpponentSummary? _findNextOpponent(
-      List<CpuOpponentSummary> activeOpponents) {
-    for (final opp in activeOpponents) {
-      if (opp.isNextPlayer) return opp;
-    }
-    return null;
-  }
-
-  static CpuOpponentSummary? _findPreviousOpponent(
-      List<CpuOpponentSummary> activeOpponents) {
-    for (final opp in activeOpponents) {
-      if (opp.isPreviousPlayer) return opp;
-    }
-    return null;
   }
 }

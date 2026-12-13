@@ -69,10 +69,12 @@ class UnoStage extends StatelessWidget {
         body: Stack(
           fit: StackFit.expand,
           children: [
-            Image.asset(
-              'assets/images/background_p.png',
-              fit: BoxFit.cover,
-              gaplessPlayback: true,
+            RepaintBoundary(
+              child: Image.asset(
+                'assets/images/background_p.png',
+                fit: BoxFit.cover,
+                gaplessPlayback: true,
+              ),
             ),
             if (showPopScrim && !inGame)
               _OuterPopScrim(safePadding: safePadding),

@@ -12,6 +12,7 @@ class UnoCardWidget extends StatefulWidget {
     required this.card,
     this.faceUp = false,
     this.highlighted = false,
+    this.blinkEnabled = true,
     this.eliminated = false,
     this.showShadow = true,
     this.width = GameConstants.cardWidth,
@@ -22,6 +23,7 @@ class UnoCardWidget extends StatefulWidget {
   final CardModel card;
   final bool faceUp;
   final bool highlighted;
+  final bool blinkEnabled;
   final bool eliminated;
   final bool showShadow;
   final double width;
@@ -34,35 +36,52 @@ class UnoCardWidget extends StatefulWidget {
 
 class _UnoCardWidgetState extends State<UnoCardWidget>
     with TickerProviderStateMixin {
-  late final AnimationController _flipController;
-  late final AnimationController _blinkController;
+  AnimationController? _flipController;
+  AnimationController? _blinkController;
   late bool _renderedFaceUp;
+
+  bool get _shouldBlink => widget.highlighted && widget.blinkEnabled;
 
   @override
   void initState() {
     super.initState();
     _renderedFaceUp = widget.faceUp;
-    _flipController = AnimationController(
-      vsync: this,
-      duration: const Duration(
-        milliseconds: GameConstants.cardFlipHalfMs * 2,
-      ),
-      value: widget.faceUp ? 1.0 : 0.0,
-    )..addListener(_onFlipTick);
+    if (_shouldBlink) {
+      _ensureBlinkController().repeat(reverse: true);
+    }
+  }
 
-    _blinkController = AnimationController(
+  AnimationController _ensureBlinkController() {
+    return _blinkController ??= AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: GameConstants.blinkHalfMs),
       lowerBound: 0.5,
       upperBound: 1.0,
     );
-    if (widget.highlighted) {
-      _blinkController.repeat(reverse: true);
+  }
+
+  void _startFlipAnimation({required bool toFaceUp}) {
+    final controller = _flipController ??= AnimationController(
+      vsync: this,
+      duration: const Duration(
+        milliseconds: GameConstants.cardFlipHalfMs * 2,
+      ),
+      value: toFaceUp ? 0.0 : 1.0,
+    )
+      ..addListener(_onFlipTick)
+      ..addStatusListener(_onFlipStatus);
+
+    if (toFaceUp) {
+      controller.forward();
+    } else {
+      controller.reverse();
     }
   }
 
   void _onFlipTick() {
-    final shouldShowFrontFace = _flipController.value >= 0.5;
+    final controller = _flipController;
+    if (controller == null) return;
+    final shouldShowFrontFace = controller.value >= 0.5;
     if (shouldShowFrontFace != _renderedFaceUp && mounted) {
       setState(() {
         _renderedFaceUp = shouldShowFrontFace;
@@ -70,34 +89,60 @@ class _UnoCardWidgetState extends State<UnoCardWidget>
     }
   }
 
+  void _onFlipStatus(AnimationStatus status) {
+    if ((status == AnimationStatus.completed && widget.faceUp) ||
+        (status == AnimationStatus.dismissed && !widget.faceUp)) {
+      _disposeFlipController();
+      if (mounted) {
+        setState(() {
+          _renderedFaceUp = widget.faceUp;
+        });
+      }
+    }
+  }
+
+  void _disposeFlipController() {
+    final controller = _flipController;
+    if (controller != null) {
+      _flipController = null;
+      controller.removeListener(_onFlipTick);
+      controller.removeStatusListener(_onFlipStatus);
+      controller.dispose();
+    }
+  }
+
+  void _disposeBlinkController() {
+    final controller = _blinkController;
+    if (controller != null) {
+      _blinkController = null;
+      controller.dispose();
+    }
+  }
+
   @override
   void didUpdateWidget(covariant UnoCardWidget oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (widget.card.id != oldWidget.card.id) {
+      _disposeFlipController();
       _renderedFaceUp = widget.faceUp;
-      _flipController.value = widget.faceUp ? 1.0 : 0.0;
     } else if (widget.faceUp != oldWidget.faceUp) {
-      if (widget.faceUp) {
-        _flipController.forward();
-      } else {
-        _flipController.reverse();
-      }
+      _startFlipAnimation(toFaceUp: widget.faceUp);
     }
 
-    if (widget.highlighted != oldWidget.highlighted) {
-      if (widget.highlighted) {
-        _blinkController.repeat(reverse: true);
+    final wasBlinking = oldWidget.highlighted && oldWidget.blinkEnabled;
+    if (_shouldBlink != wasBlinking) {
+      if (_shouldBlink) {
+        _ensureBlinkController().repeat(reverse: true);
       } else {
-        _blinkController.stop();
+        _disposeBlinkController();
       }
     }
   }
 
   @override
   void dispose() {
-    _flipController.removeListener(_onFlipTick);
-    _flipController.dispose();
-    _blinkController.dispose();
+    _disposeFlipController();
+    _disposeBlinkController();
     super.dispose();
   }
 
@@ -107,61 +152,79 @@ class _UnoCardWidgetState extends State<UnoCardWidget>
     final shadowOffsetX = GameConstants.cardShadowX * scaleFactorX;
     final shadowOffsetY = GameConstants.cardShadowY * scaleFactorX;
 
-    Widget cardVisual = AnimatedBuilder(
-      animation: _flipController,
-      builder: (context, _) {
-        // Mirrors TweenMax `scaleX: 1 -> 0 -> 1` flip in `flipCard()` (`game.js:2069`).
-        final t = _flipController.value;
-        final scaleX = math.max(0.001, (t <= 0.5 ? 1.0 - t * 2 : (t - 0.5) * 2));
-
-        return Stack(
-          clipBehavior: Clip.none,
-          children: [
-            if (widget.showShadow)
-              Transform.translate(
-                offset: Offset(shadowOffsetX, shadowOffsetY),
-                child: Transform.scale(
-                  scaleX: scaleX,
-                  child: Image.asset(
-                    'assets/cards/theme_shadow.png',
-                    width: widget.width,
-                    height: widget.height,
-                    fit: BoxFit.fill,
-                    gaplessPlayback: true,
-                  ),
-                ),
-              ),
-            Transform.scale(
+    Widget buildStack(double scaleX) {
+      final faceWidget = _renderedFaceUp ? _buildFace() : _buildBack();
+      final scaledFace = scaleX == 1.0
+          ? SizedBox(
+              width: widget.width,
+              height: widget.height,
+              child: faceWidget,
+            )
+          : Transform.scale(
               scaleX: scaleX,
               child: SizedBox(
                 width: widget.width,
                 height: widget.height,
-                child: _renderedFaceUp ? _buildFace() : _buildBack(),
+                child: faceWidget,
               ),
-            ),
-            if (widget.highlighted)
-              FadeTransition(
-                opacity: _blinkController,
-                child: Image.asset(
-                  'assets/cards/theme_highlight.png',
-                  width: widget.width,
-                  height: widget.height,
-                  fit: BoxFit.fill,
-                  gaplessPlayback: true,
-                ),
-              ),
-            if (widget.eliminated)
-              Image.asset(
-                'assets/cards/theme_eliminated.png',
-                width: widget.width,
-                height: widget.height,
-                fit: BoxFit.fill,
-                gaplessPlayback: true,
-              ),
-          ],
+            );
+
+      Widget? shadowWidget;
+      if (widget.showShadow) {
+        final shadowImg = Image.asset(
+          'assets/cards/theme_shadow.png',
+          width: widget.width,
+          height: widget.height,
+          fit: BoxFit.fill,
+          gaplessPlayback: true,
         );
-      },
-    );
+        shadowWidget = Transform.translate(
+          offset: Offset(shadowOffsetX, shadowOffsetY),
+          child: scaleX == 1.0
+              ? shadowImg
+              : Transform.scale(scaleX: scaleX, child: shadowImg),
+        );
+      }
+
+      return Stack(
+        clipBehavior: Clip.none,
+        children: [
+          if (shadowWidget != null) shadowWidget,
+          scaledFace,
+          if (widget.highlighted)
+            Image.asset(
+              'assets/cards/theme_highlight.png',
+              width: widget.width,
+              height: widget.height,
+              fit: BoxFit.fill,
+              gaplessPlayback: true,
+              opacity: _blinkController,
+            ),
+          if (widget.eliminated)
+            Image.asset(
+              'assets/cards/theme_eliminated.png',
+              width: widget.width,
+              height: widget.height,
+              fit: BoxFit.fill,
+              gaplessPlayback: true,
+            ),
+        ],
+      );
+    }
+
+    final flipController = _flipController;
+    Widget cardVisual = flipController == null
+        ? buildStack(1.0)
+        : AnimatedBuilder(
+            animation: flipController,
+            builder: (context, _) {
+              // Mirrors TweenMax `scaleX: 1 -> 0 -> 1` flip in `flipCard()` (`game.js:2069`).
+              final t = flipController.value;
+              final scaleX =
+                  math.max(0.001, t <= 0.5 ? 1.0 - t * 2 : (t - 0.5) * 2);
+              return buildStack(scaleX);
+            },
+          );
 
     if (widget.onTap != null) {
       cardVisual = GestureDetector(

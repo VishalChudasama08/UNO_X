@@ -24,14 +24,25 @@ class ResultScreen extends StatefulWidget {
 class _ResultScreenState extends State<ResultScreen>
     with SingleTickerProviderStateMixin {
   late final AnimationController _scoreController;
+  late List<PlayerState> _rankedPlayers;
 
   @override
   void initState() {
     super.initState();
+    _rankedPlayers = _computeRankedPlayers();
     _scoreController = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 500),
     )..forward();
+  }
+
+  @override
+  void didUpdateWidget(covariant ResultScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.players != oldWidget.players ||
+        widget.winnerIndex != oldWidget.winnerIndex) {
+      _rankedPlayers = _computeRankedPlayers();
+    }
   }
 
   @override
@@ -40,7 +51,7 @@ class _ResultScreenState extends State<ResultScreen>
     super.dispose();
   }
 
-  List<PlayerState> get _rankedPlayers {
+  List<PlayerState> _computeRankedPlayers() {
     final sorted = List<PlayerState>.from(widget.players);
     sorted.sort((a, b) {
       final scoreCmp = b.score.compareTo(a.score);
@@ -93,49 +104,43 @@ class _ResultScreenState extends State<ResultScreen>
             right: 96,
             top: 422,
             height: 192,
-            child: AnimatedBuilder(
-              animation: _scoreController,
-              builder: (context, _) {
-                return Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 14),
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          Text(
-                            'PLAYER',
-                            style: UnoTheme.textStyle(
-                              fontSize: 16,
-                              color: Colors.white70,
-                            ),
-                          ),
-                          Text(
-                            'FINAL POINTS',
-                            style: UnoTheme.textStyle(
-                              fontSize: 16,
-                              color: Colors.white70,
-                            ),
-                          ),
-                        ],
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 14),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Text(
+                        'PLAYER',
+                        style: UnoTheme.textStyle(
+                          fontSize: 16,
+                          color: Colors.white70,
+                        ),
                       ),
-                    ),
-                    const SizedBox(height: 6),
-                    for (var i = 0; i < ranked.length; i++) ...[
-                      _buildPlayerRow(
-                        player: ranked[i],
-                        rank: i + 1,
-                        isWinner: ranked[i].index == effectiveWinnerIdx,
-                        height: rowHeight,
-                        fontSize: rowFont,
+                      Text(
+                        'FINAL POINTS',
+                        style: UnoTheme.textStyle(
+                          fontSize: 16,
+                          color: Colors.white70,
+                        ),
                       ),
-                      if (i < ranked.length - 1)
-                        const SizedBox(height: 4),
                     ],
-                  ],
-                );
-              },
+                  ),
+                ),
+                const SizedBox(height: 6),
+                for (var i = 0; i < ranked.length; i++) ...[
+                  _buildPlayerRow(
+                    player: ranked[i],
+                    rank: i + 1,
+                    isWinner: ranked[i].index == effectiveWinnerIdx,
+                    height: rowHeight,
+                    fontSize: rowFont,
+                  ),
+                  if (i < ranked.length - 1) const SizedBox(height: 4),
+                ],
+              ],
             ),
           ),
           // Continue button anchored cleanly near bottom of dark-blue panel
@@ -163,10 +168,13 @@ class _ResultScreenState extends State<ResultScreen>
     required double height,
     required double fontSize,
   }) {
-    final animatedScore = (player.score * _scoreController.value).round();
     final rowColor = isWinner
         ? UnoTheme.highlightOrange.withValues(alpha: 0.24)
         : Colors.white.withValues(alpha: 0.06);
+    final scoreStyle = UnoTheme.textStyle(
+      fontSize: fontSize,
+      color: isWinner ? UnoTheme.highlightOrange : UnoTheme.white,
+    );
 
     return Container(
       height: height,
@@ -210,12 +218,13 @@ class _ResultScreenState extends State<ResultScreen>
               ),
             ],
           ),
-          Text(
-            '$animatedScore PTS',
-            style: UnoTheme.textStyle(
-              fontSize: fontSize,
-              color: isWinner ? UnoTheme.highlightOrange : UnoTheme.white,
-            ),
+          AnimatedBuilder(
+            animation: _scoreController,
+            builder: (context, _) {
+              final animatedScore =
+                  (player.score * _scoreController.value).round();
+              return Text('$animatedScore PTS', style: scoreStyle);
+            },
           ),
         ],
       ),

@@ -18,13 +18,15 @@ class AudioService extends ChangeNotifier {
 
   AudioPlayer? _musicPlayer;
   final List<AudioPlayer> _sfxPool = <AudioPlayer>[];
+  final List<double> _sfxPoolVolumes = <double>[];
   int _sfxPoolCursor = 0;
-  static const int _sfxPoolSize = 8;
+  static const int _sfxPoolSize = 4;
 
   bool _initialized = false;
   bool _disposed = false;
   bool _musicStarted = false;
   bool _appPaused = false;
+  double _lastMusicVolumeSet = -1.0;
 
   bool _sfxEnabled = true;
   bool _musicEnabled = true;
@@ -68,19 +70,26 @@ class AudioService extends ChangeNotifier {
     _musicEnabled = _settings.musicEnabled;
     _sfxVolume = _settings.sfxVolume;
     _musicVolume = _settings.musicVolume;
-
-    if (_enableAudio) {
-      _musicPlayer = AudioPlayer()
-        ..setReleaseMode(ReleaseMode.loop)
-        ..setVolume(_effectiveMusicVolume);
-      for (var i = 0; i < _sfxPoolSize; i++) {
-        final sfxPlayer = AudioPlayer()
-          ..setPlayerMode(PlayerMode.lowLatency)
-          ..setReleaseMode(ReleaseMode.stop);
-        _sfxPool.add(sfxPlayer);
-      }
-    }
     notifyListeners();
+  }
+
+  AudioPlayer _ensureMusicPlayer() {
+    return _musicPlayer ??= AudioPlayer()
+      ..setReleaseMode(ReleaseMode.loop);
+  }
+
+  AudioPlayer _acquireSfxPlayer() {
+    if (_sfxPool.length < _sfxPoolSize) {
+      final sfxPlayer = AudioPlayer()
+        ..setPlayerMode(PlayerMode.lowLatency)
+        ..setReleaseMode(ReleaseMode.stop);
+      _sfxPool.add(sfxPlayer);
+      _sfxPoolVolumes.add(-1.0);
+      return sfxPlayer;
+    }
+    final index = _sfxPoolCursor;
+    _sfxPoolCursor = (_sfxPoolCursor + 1) % _sfxPool.length;
+    return _sfxPool[index];
   }
 
   double get _effectiveMusicVolume =>
@@ -92,15 +101,24 @@ class AudioService extends ChangeNotifier {
   Future<void> startMusicLoop() async {
     if (_disposed) return;
     if (!_initialized) await init();
-    if (!_enableAudio || _musicPlayer == null) return;
+    if (!_enableAudio || !_musicEnabled || _appPaused) return;
+    final player = _ensureMusicPlayer();
+    final targetVol = _effectiveMusicVolume;
     if (_musicStarted) {
-      await _musicPlayer!.setVolume(_effectiveMusicVolume);
+      if (_lastMusicVolumeSet != targetVol) {
+        _lastMusicVolumeSet = targetVol;
+        await player.setVolume(targetVol);
+      }
+      if (player.state != PlayerState.playing) {
+        await player.resume();
+      }
       return;
     }
     _musicStarted = true;
     try {
-      await _musicPlayer!.setVolume(_effectiveMusicVolume);
-      await _musicPlayer!.play(AssetSource(assetPaths[GameSound.musicGame]!));
+      _lastMusicVolumeSet = targetVol;
+      await player.setVolume(targetVol);
+      await player.play(AssetSource(assetPaths[GameSound.musicGame]!));
     } catch (_) {
       // Safe fallback in headless or unsupported test environments.
     }
@@ -109,17 +127,23 @@ class AudioService extends ChangeNotifier {
   Future<void> playSfx(GameSound sound) async {
     if (_disposed || sound == GameSound.musicGame) return;
     if (!_initialized) await init();
-    if (!_enableAudio || !_sfxEnabled || _appPaused || _sfxPool.isEmpty) {
+    if (!_enableAudio || !_sfxEnabled || _appPaused) {
       return;
     }
     final path = assetPaths[sound];
     if (path == null) return;
 
-    final player = _sfxPool[_sfxPoolCursor];
-    _sfxPoolCursor = (_sfxPoolCursor + 1) % _sfxPool.length;
+    final player = _acquireSfxPlayer();
+    final poolIdx = _sfxPool.indexOf(player);
+    final targetVol = _effectiveSfxVolume;
     try {
-      await player.stop();
-      await player.setVolume(_effectiveSfxVolume);
+      if (player.state == PlayerState.playing) {
+        await player.stop();
+      }
+      if (poolIdx >= 0 && _sfxPoolVolumes[poolIdx] != targetVol) {
+        _sfxPoolVolumes[poolIdx] = targetVol;
+        await player.setVolume(targetVol);
+      }
       await player.play(AssetSource(path));
     } catch (_) {
       // Safe fallback if audio plugin is unavailable in unit tests.
@@ -135,7 +159,17 @@ class AudioService extends ChangeNotifier {
   Future<void> toggleMusic() async {
     _musicEnabled = !_musicEnabled;
     await _settings.setMusicEnabled(_musicEnabled);
-    await _syncMusicVolume();
+    if (_enableAudio) {
+      if (!_musicEnabled) {
+        if (_musicPlayer != null && _musicStarted) {
+          try {
+            await _musicPlayer!.pause();
+          } catch (_) {}
+        }
+      } else if (!_appPaused) {
+        await startMusicLoop();
+      }
+    }
     notifyListeners();
   }
 
@@ -148,13 +182,14 @@ class AudioService extends ChangeNotifier {
   Future<void> setMusicVolume(double volume) async {
     _musicVolume = volume.clamp(0.0, 1.0);
     await _settings.setMusicVolume(_musicVolume);
-    await _syncMusicVolume();
+    if (_musicStarted && _musicEnabled && !_appPaused) {
+      await _syncMusicVolume();
+    }
     notifyListeners();
   }
 
   Future<void> onAppPaused() async {
     _appPaused = true;
-    await _syncMusicVolume();
     if (_enableAudio && _musicPlayer != null && _musicStarted) {
       try {
         await _musicPlayer!.pause();
@@ -164,20 +199,18 @@ class AudioService extends ChangeNotifier {
 
   Future<void> onAppResumed() async {
     _appPaused = false;
-    if (_enableAudio && _musicPlayer != null && _musicStarted) {
-      try {
-        await _musicPlayer!.setVolume(_effectiveMusicVolume);
-        if (_musicEnabled) {
-          await _musicPlayer!.resume();
-        }
-      } catch (_) {}
+    if (_enableAudio && _musicEnabled) {
+      await startMusicLoop();
     }
   }
 
   Future<void> _syncMusicVolume() async {
     if (_enableAudio && _musicPlayer != null) {
+      final targetVol = _effectiveMusicVolume;
+      if (_lastMusicVolumeSet == targetVol) return;
+      _lastMusicVolumeSet = targetVol;
       try {
-        await _musicPlayer!.setVolume(_effectiveMusicVolume);
+        await _musicPlayer!.setVolume(targetVol);
       } catch (_) {}
     }
   }
