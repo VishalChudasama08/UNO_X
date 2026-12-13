@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'dart:math';
 
+import 'package:flutter/foundation.dart';
+
 import '../core/configuration/game_config.dart';
 import '../core/constants/game_constants.dart';
 import '../cpu/cpu_ai.dart';
@@ -103,7 +105,7 @@ enum GamePhase {
 }
 
 /// Pure-Dart game controller faithfully implementing `uno_vertical/js/game.js`.
-class GameController {
+class GameController extends ChangeNotifier {
   GameController({
     this._timing = TimingConfig.standard,
     Random? random,
@@ -136,16 +138,30 @@ class GameController {
   bool _disposed = false;
   bool _paused = false;
   Completer<void>? _unoCallCompleter;
-  Completer<void>? _pauseCompleter;
+  final List<_PendingDelay> _pendingDelays = <_PendingDelay>[];
 
   bool get isPaused => _paused;
+
+  /// True at stable turn/phase boundaries worth persisting (skips per-card deal
+  /// and 90ms roulette frames to avoid excessive JSON + disk I/O bursts).
+  bool get shouldPersistSnapshot =>
+      phase != GamePhase.idle &&
+      phase != GamePhase.matchComplete &&
+      phase != GamePhase.dealing &&
+      rouletteHighlightedColorIndex == null;
 
   GameConfig get config => _config;
   List<CardModel> get drawPile => _deckManager.drawPile;
   List<CardModel> get discardPile => _deckManager.discardPile;
   CardModel? get topDrawCard => _deckManager.topDrawCard;
   CardModel? get topDiscardCard => _deckManager.topDiscardCard;
-  int get activePlayerCount => players.where((p) => p.active).length;
+  int get activePlayerCount {
+    var count = 0;
+    for (final p in players) {
+      if (p.active) count++;
+    }
+    return count;
+  }
 
   /// Human-playable cards right now (`checkPossibleCard(0)`).
   List<CardModel> get humanPlayableCards {
@@ -200,12 +216,18 @@ class GameController {
     if (_disposed || _paused == paused) return;
     _paused = paused;
     if (paused) {
-      _pauseCompleter ??= Completer<void>();
+      for (final wait in _pendingDelays) {
+        wait.timer?.cancel();
+        wait.timer = null;
+        if (wait.stopwatch.isRunning) {
+          wait.stopwatch.stop();
+          final left = wait.remaining - wait.stopwatch.elapsed;
+          wait.remaining = left > Duration.zero ? left : Duration.zero;
+        }
+      }
     } else {
-      final completer = _pauseCompleter;
-      _pauseCompleter = null;
-      if (completer != null && !completer.isCompleted) {
-        completer.complete();
+      for (final wait in List<_PendingDelay>.from(_pendingDelays)) {
+        _schedulePendingDelay(wait);
       }
     }
     _notify();
@@ -293,9 +315,7 @@ class GameController {
       _sessionToken++;
       final token = _sessionToken;
       _paused = false;
-      final pauseComp = _pauseCompleter;
-      _pauseCompleter = null;
-      if (pauseComp != null && !pauseComp.isCompleted) pauseComp.complete();
+      _cancelAllPendingDelays();
       _completeUnoWaiter();
 
       _config = restoredConfig;
@@ -426,9 +446,7 @@ class GameController {
   void stopMatch() {
     _sessionToken++;
     _paused = false;
-    final pauseComp = _pauseCompleter;
-    _pauseCompleter = null;
-    if (pauseComp != null && !pauseComp.isCompleted) pauseComp.complete();
+    _cancelAllPendingDelays();
     _completeUnoWaiter();
     phase = GamePhase.idle;
     hudVisible = false;
@@ -441,14 +459,27 @@ class GameController {
     _notify();
   }
 
+  @override
   void dispose() {
+    if (_disposed) return;
     _disposed = true;
     _sessionToken++;
     _paused = false;
-    final pauseComp = _pauseCompleter;
-    _pauseCompleter = null;
-    if (pauseComp != null && !pauseComp.isCompleted) pauseComp.complete();
+    _cancelAllPendingDelays();
     _completeUnoWaiter();
+    super.dispose();
+  }
+
+  void _cancelAllPendingDelays() {
+    for (final wait in _pendingDelays) {
+      wait.timer?.cancel();
+      wait.timer = null;
+      wait.stopwatch.stop();
+      if (!wait.completer.isCompleted) {
+        wait.completer.complete();
+      }
+    }
+    _pendingDelays.clear();
   }
 
   void _completeUnoWaiter() {
@@ -456,6 +487,18 @@ class GameController {
     _unoCallCompleter = null;
     if (completer != null && !completer.isCompleted) {
       completer.complete();
+    }
+    for (var i = _pendingDelays.length - 1; i >= 0; i--) {
+      final wait = _pendingDelays[i];
+      if (identical(wait.externalCancel, completer)) {
+        wait.timer?.cancel();
+        wait.timer = null;
+        wait.stopwatch.stop();
+        _pendingDelays.removeAt(i);
+        if (!wait.completer.isCompleted) {
+          wait.completer.complete();
+        }
+      }
     }
   }
 
@@ -1389,7 +1432,7 @@ class GameController {
         if (playable.isNotEmpty) {
           await _delay(delay);
           if (!_isValidSession(token)) return;
-          final activeCount = players.where((p) => p.active).length;
+          final activeCount = activePlayerCount;
           final summaries = CpuAi.buildOpponentSummaries(
             currentPlayer: turn.currentPlayer,
             players: players,
@@ -1484,15 +1527,37 @@ class GameController {
 
   bool _isValidSession(int token) => !_disposed && token == _sessionToken;
 
-  Future<void> _waitWhilePaused() async {
-    while (_paused && !_disposed) {
-      final c = _pauseCompleter;
-      if (c != null) {
-        await c.future;
-      } else {
-        await Future<void>.delayed(const Duration(milliseconds: 50));
+  void _schedulePendingDelay(_PendingDelay wait) {
+    if (!_isValidSession(wait.token) ||
+        wait.externalCancel?.isCompleted == true) {
+      wait.timer?.cancel();
+      wait.timer = null;
+      wait.stopwatch.stop();
+      _pendingDelays.remove(wait);
+      if (!wait.completer.isCompleted) {
+        wait.completer.complete();
       }
+      return;
     }
+    if (_paused) return;
+    if (wait.remaining <= Duration.zero) {
+      _pendingDelays.remove(wait);
+      if (!wait.completer.isCompleted) {
+        wait.completer.complete();
+      }
+      return;
+    }
+    wait.stopwatch
+      ..reset()
+      ..start();
+    wait.timer = Timer(wait.remaining, () {
+      wait.stopwatch.stop();
+      wait.timer = null;
+      _pendingDelays.remove(wait);
+      if (!wait.completer.isCompleted) {
+        wait.completer.complete();
+      }
+    });
   }
 
   Future<void> _waitCancellableDuration(
@@ -1500,44 +1565,54 @@ class GameController {
     int token,
     Completer<void> completer,
   ) async {
-    var remainingMs = duration.inMilliseconds;
-    const stepMs = 80;
-    while (remainingMs > 0 && _isValidSession(token) && !completer.isCompleted) {
-      await _waitWhilePaused();
-      if (!_isValidSession(token) || completer.isCompleted) return;
-      final chunk = remainingMs < stepMs ? remainingMs : stepMs;
-      await Future<void>.delayed(Duration(milliseconds: chunk));
-      if (!_paused) {
-        remainingMs -= chunk;
-      }
-    }
-  }
-
-  Future<void> _delay(Duration duration) async {
-    if (_paused) await _waitWhilePaused();
-    if (duration == Duration.zero) {
+    if (duration <= Duration.zero) {
       await Future<void>.delayed(Duration.zero);
       return;
     }
-    var remainingMs = duration.inMilliseconds;
-    const stepMs = 100;
-    if (remainingMs <= stepMs) {
-      await Future<void>.delayed(duration);
-      if (_paused) await _waitWhilePaused();
+    final wait = _PendingDelay(
+      remaining: duration,
+      token: token,
+      externalCancel: completer,
+    );
+    _pendingDelays.add(wait);
+    _schedulePendingDelay(wait);
+    await wait.completer.future;
+  }
+
+  Future<void> _delay(Duration duration) async {
+    if (duration == Duration.zero && !_paused) {
+      await Future<void>.delayed(Duration.zero);
       return;
     }
-    final token = _sessionToken;
-    while (remainingMs > 0 && _isValidSession(token)) {
-      if (_paused) await _waitWhilePaused();
-      if (!_isValidSession(token)) return;
-      final chunk = remainingMs < stepMs ? remainingMs : stepMs;
-      await Future<void>.delayed(Duration(milliseconds: chunk));
-      if (!_paused) {
-        remainingMs -= chunk;
-      }
-    }
+    final wait = _PendingDelay(
+      remaining: duration,
+      token: _sessionToken,
+    );
+    _pendingDelays.add(wait);
+    _schedulePendingDelay(wait);
+    await wait.completer.future;
   }
 
   void _emit(GameEvent event) => _onEvent?.call(event);
-  void _notify() => _onStateChanged?.call();
+
+  void _notify() {
+    if (_disposed) return;
+    _onStateChanged?.call();
+    notifyListeners();
+  }
+}
+
+class _PendingDelay {
+  _PendingDelay({
+    required this.remaining,
+    required this.token,
+    this.externalCancel,
+  });
+
+  Duration remaining;
+  final int token;
+  final Completer<void>? externalCancel;
+  final Stopwatch stopwatch = Stopwatch();
+  final Completer<void> completer = Completer<void>();
+  Timer? timer;
 }

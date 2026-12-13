@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../../core/constants/game_constants.dart';
@@ -18,11 +19,12 @@ import '../widgets/horizontal_sprite_frame.dart';
 import '../widgets/player_seat_widget.dart';
 
 /// Responsive native gameplay table with dynamic safe-area hand fitting.
-class GameScreen extends StatelessWidget {
+class GameScreen extends StatefulWidget {
   const GameScreen({
     super.key,
     required this.controller,
-    required this.activeStatusBanner,
+    this.activeStatusBanner,
+    this.statusBannerListenable,
     required this.showExitDialog,
     required this.onConfirmExit,
     required this.onCancelExit,
@@ -31,10 +33,46 @@ class GameScreen extends StatelessWidget {
 
   final GameController controller;
   final StatusBannerEvent? activeStatusBanner;
+  final ValueListenable<StatusBannerEvent?>? statusBannerListenable;
   final bool showExitDialog;
   final VoidCallback onConfirmExit;
   final VoidCallback onCancelExit;
   final bool hintsEnabled;
+
+  @override
+  State<GameScreen> createState() => _GameScreenState();
+}
+
+class _GameScreenState extends State<GameScreen> {
+  double? _cachedW;
+  double? _cachedH;
+  List<int> _cachedHandCounts = const [];
+  _TableGeometry? _cachedGeometry;
+
+  _TableGeometry _resolveGeometry(double w, double h, List<PlayerState> players) {
+    final countsChanged = _cachedHandCounts.length != players.length ||
+        (() {
+          for (var i = 0; i < players.length; i++) {
+            if (_cachedHandCounts[i] != players[i].hand.length) return true;
+          }
+          return false;
+        })();
+
+    if (_cachedGeometry == null ||
+        _cachedW != w ||
+        _cachedH != h ||
+        countsChanged) {
+      _cachedW = w;
+      _cachedH = h;
+      _cachedHandCounts = [for (final p in players) p.hand.length];
+      _cachedGeometry = _TableGeometry.compute(
+        w: w,
+        h: h,
+        players: players,
+      );
+    }
+    return _cachedGeometry!;
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -56,7 +94,61 @@ class GameScreen extends StatelessWidget {
           child: SizedBox(
             width: w,
             height: h,
-            child: _buildTable(w, h),
+            child: Stack(
+              fit: StackFit.expand,
+              clipBehavior: Clip.none,
+              children: [
+                Positioned.fill(
+                  child: RepaintBoundary(
+                    child: ListenableBuilder(
+                      listenable: widget.controller,
+                      builder: (context, _) {
+                        final tickerEnabled = !widget.showExitDialog &&
+                            !widget.controller.isPaused;
+                        return TickerMode(
+                          enabled: tickerEnabled,
+                          child: _buildTable(w, h),
+                        );
+                      },
+                    ),
+                  ),
+                ),
+                // Action Status Banner isolated so banner show/hide doesn't rebuild table cards.
+                if (widget.statusBannerListenable != null)
+                  ValueListenableBuilder<StatusBannerEvent?>(
+                    valueListenable: widget.statusBannerListenable!,
+                    builder: (context, banner, _) {
+                      if (banner == null) return const SizedBox.shrink();
+                      final tableH = math.min(h, 800.0);
+                      return ActionStatusBanner(
+                        key: ValueKey(
+                          '${banner.statusKey}_${widget.controller.match.count}_${widget.controller.turn.currentPlayer}',
+                        ),
+                        event: banner,
+                        stageWidth: w,
+                        stageHeight: tableH,
+                      );
+                    },
+                  )
+                else if (widget.activeStatusBanner != null)
+                  ActionStatusBanner(
+                    key: ValueKey(
+                      '${widget.activeStatusBanner!.statusKey}_${widget.controller.match.count}_${widget.controller.turn.currentPlayer}',
+                    ),
+                    event: widget.activeStatusBanner!,
+                    stageWidth: w,
+                    stageHeight: math.min(h, 800.0),
+                  ),
+                // Pause / Exit Confirmation Dialog sits above TickerMode so it stays interactive.
+                if (widget.showExitDialog)
+                  ExitDialog(
+                    onConfirm: widget.onConfirmExit,
+                    onCancel: widget.onCancelExit,
+                    stageWidth: w,
+                    stageHeight: h,
+                  ),
+              ],
+            ),
           ),
         );
       },
@@ -64,20 +156,19 @@ class GameScreen extends StatelessWidget {
   }
 
   Widget _buildTable(double w, double h) {
+    final controller = widget.controller;
+    final hintsEnabled = widget.hintsEnabled;
     final players = controller.players;
-    final geometry = _TableGeometry.compute(
-      w: w,
-      h: h,
-      players: players,
-    );
+    final geometry = _resolveGeometry(w, h, players);
     final cx = geometry.tableCenter.dx;
     final cy = geometry.tableCenter.dy;
     final pileCardW = geometry.pileCardWidth;
     final pileCardH = geometry.pileCardHeight;
 
-    final playableIds = {
-      for (final c in controller.humanPlayableCards) c.id,
-    };
+    final playableCards = controller.humanPlayableCards;
+    final playableIds = playableCards.isEmpty
+        ? const <int>{}
+        : {for (final c in playableCards) c.id};
     final isCharityHumanSelecting =
         controller.phase == GamePhase.selectingCharityCards &&
             controller.turn.currentPlayer == 0;
@@ -102,6 +193,7 @@ class GameScreen extends StatelessWidget {
                     ? null
                     : controller.config.intelligenceForSeat(i),
                 hintsEnabled: hintsEnabled,
+                isPaused: widget.showExitDialog || controller.isPaused,
                 isCurrentTurn: controller.turn.currentPlayer == i &&
                     controller.phase != GamePhase.dealing &&
                     controller.phase != GamePhase.roundSummary,
@@ -183,9 +275,10 @@ class GameScreen extends StatelessWidget {
             ),
           ),
 
-        // 3. Draw Pile top card
+          // 3. Draw Pile top card (stable key because it is always face-down)
         if (controller.topDrawCard != null)
           _buildTableCard(
+            widgetKey: const ValueKey('draw_pile_top'),
             card: controller.topDrawCard!,
             center: Offset(
               controller.hudVisible ? cx - pileCardW / 2 - 4 : cx,
@@ -196,6 +289,7 @@ class GameScreen extends StatelessWidget {
             rotationTurns: 0,
             faceUp: false,
             highlighted: hintsEnabled && controller.canHumanTapDrawPile,
+            blinkEnabled: !widget.showExitDialog && !controller.isPaused,
             eliminated: false,
             onTap: controller.canHumanTapDrawPile
                 ? controller.drawHumanCard
@@ -205,6 +299,9 @@ class GameScreen extends StatelessWidget {
         // 4. All players' hand cards (dynamic responsive safe-area fit)
         for (var pIdx = 0; pIdx < players.length; pIdx++)
           ..._buildHandCards(
+            controller: controller,
+            hintsEnabled: hintsEnabled,
+            isPaused: widget.showExitDialog || controller.isPaused,
             player: players[pIdx],
             seat: geometry.seats[pIdx],
             playableIds: playableIds,
@@ -252,18 +349,7 @@ class GameScreen extends StatelessWidget {
           stageHeight: geometry.tableHeight,
         ),
 
-        // 8. Action Status Banner
-        if (activeStatusBanner != null)
-          ActionStatusBanner(
-            key: ValueKey(
-              '${activeStatusBanner!.statusKey}_${controller.match.count}_${controller.turn.currentPlayer}',
-            ),
-            event: activeStatusBanner!,
-            stageWidth: w,
-            stageHeight: geometry.tableHeight,
-          ),
-
-        // 9. Round Score Panel (zero gap above status ribbon)
+        // 8. Round Score Panel (zero gap above status ribbon)
         if (controller.phase == GamePhase.roundSummary &&
             controller.lastRoundResult != null)
           ScoreBoardOverlay(
@@ -273,20 +359,14 @@ class GameScreen extends StatelessWidget {
             stageWidth: w,
             stageHeight: geometry.tableHeight,
           ),
-
-        // 10. Pause / Exit Confirmation Dialog
-        if (showExitDialog)
-          ExitDialog(
-            onConfirm: onConfirmExit,
-            onCancel: onCancelExit,
-            stageWidth: w,
-            stageHeight: h,
-          ),
       ],
     );
   }
 
   List<Widget> _buildHandCards({
+    required GameController controller,
+    required bool hintsEnabled,
+    required bool isPaused,
     required PlayerState player,
     required _SeatGeometry seat,
     required Set<int> playableIds,
@@ -333,6 +413,7 @@ class GameScreen extends StatelessWidget {
           rotationTurns: rotationTurns,
           faceUp: revealFaceUp,
           highlighted: hintsEnabled && isHumanInteractive,
+          blinkEnabled: !isPaused,
           eliminated: !player.active &&
               controller.phase != GamePhase.roundSummary &&
               controller.phase != GamePhase.matchComplete,
@@ -346,6 +427,7 @@ class GameScreen extends StatelessWidget {
   }
 
   Widget _buildTableCard({
+    Key? widgetKey,
     required CardModel card,
     required Offset center,
     required double cardWidth,
@@ -353,31 +435,42 @@ class GameScreen extends StatelessWidget {
     required double rotationTurns,
     required bool faceUp,
     required bool highlighted,
+    bool blinkEnabled = true,
     required bool eliminated,
     VoidCallback? onTap,
   }) {
+    Widget cardChild = UnoCardWidget(
+      card: card,
+      faceUp: faceUp,
+      highlighted: highlighted,
+      blinkEnabled: blinkEnabled,
+      eliminated: eliminated,
+      width: cardWidth,
+      height: cardHeight,
+      onTap: onTap,
+    );
+
+    if (rotationTurns != 0.0) {
+      cardChild = AnimatedRotation(
+        turns: rotationTurns,
+        duration: const Duration(milliseconds: GameConstants.cardMoveMs),
+        curve: Curves.easeOutCubic,
+        child: cardChild,
+      );
+    }
+
+    // Isolate GPU repaint layers selectively to actively blinking cards instead of all 40+ static cards.
+    if (highlighted && blinkEnabled) {
+      cardChild = RepaintBoundary(child: cardChild);
+    }
+
     return AnimatedPositioned(
-      key: ValueKey('card_${card.id}'),
+      key: widgetKey ?? ValueKey('card_${card.id}'),
       duration: const Duration(milliseconds: GameConstants.cardMoveMs),
       curve: Curves.easeOutCubic,
       left: center.dx - cardWidth / 2,
       top: center.dy - cardHeight / 2,
-      child: RepaintBoundary(
-        child: AnimatedRotation(
-          turns: rotationTurns,
-          duration: const Duration(milliseconds: GameConstants.cardMoveMs),
-          curve: Curves.easeOutCubic,
-          child: UnoCardWidget(
-            card: card,
-            faceUp: faceUp,
-            highlighted: highlighted,
-            eliminated: eliminated,
-            width: cardWidth,
-            height: cardHeight,
-            onTap: onTap,
-          ),
-        ),
-      ),
+      child: cardChild,
     );
   }
 }
