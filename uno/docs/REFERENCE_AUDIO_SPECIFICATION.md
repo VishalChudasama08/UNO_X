@@ -44,8 +44,13 @@ Authoritative source: `uno_web/uno_vertical/js/loader.js` (`161-190`), `js/sound
 
 ---
 
-## 3. Native Flutter Audio Requirements
+## 3. Native Flutter Audio Requirements & Implementation
 
-- Offline playback via `audioplayers` (`AudioPlayer` pool / low-latency SFX players + dedicated looping `musicPlayer`).
+- **Offline playback (`audioplayers`):**
+  - `1` dedicated looping music player (`ReleaseMode.loop`, `PlayerMode.mediaPlayer`, `AndroidAudioFocus.gain`, `AndroidContentType.music`, `AndroidUsageType.game`) never shared with SFX or stopped by SFX code.
+  - Global default context (`AudioPlayer.global.setAudioContext`) and all SFX players set to non-exclusive mixing (`AndroidAudioFocus.none`, `AndroidContentType.sonification`, `AndroidUsageType.game`, iOS `mixWithOthers`) so rapid SFX never trigger audio-focus loss on background music.
+  - Fixed `8`-slot lazy SFX pool (`6` `PlayerMode.lowLatency` slots with explicit pre-reuse release for short SFX `<= 1.5s`, plus `2` `PlayerMode.mediaPlayer` overflow/fanfare slots for `action`, `point`, `round`, `winner`, `result`), preloaded via `AudioCache.instance.loadAll` when SFX is enabled.
+  - Synchronous `inFlight` reservation + duration-window tracking without polling timers ensures concurrent SFX never interrupt each other until pool exhaustion, when only the oldest busy SFX slot is recycled.
 - Separate persisted `musicEnabled`, `sfxEnabled`, `musicVolume` (`0.0–1.0`), `sfxVolume` (`0.0–1.0`) settings.
-- Observe `WidgetsBindingObserver.didChangeAppLifecycleState` to pause/resume BGM cleanly on `paused`/`inactive`/`resumed`.
+- Observe `WidgetsBindingObserver.didChangeAppLifecycleState` to suspend both music and active SFX on `paused`/`inactive`/`hidden`/`detached` and resume music on `resumed` only when enabled and active.
+- Testable via `AudioBackend` / `NoOpAudioBackend` seam (`enableAudio: false` in tests).

@@ -178,3 +178,10 @@ Ran after the final code edit:
 1. **Sprite Atlas Packing for Card Faces:** Packing the 70 `100×150` card PNGs into 1–2 texture atlases would further reduce image decode/texture bind count during round start, at the cost of altering asset loading paths.
 2. **Audio Asset Cleanup (`sound_round.mp3`, `sound_card_draw.mp3`):** These two MP3s (`33.6 KB` total) are mapped in `AudioService.assetPaths` but never emitted during gameplay; they were retained to preserve the explicit 21-entry `AudioService.assetPaths.length` unit test contract in `settings_audio_test.dart`.
 3. **AGP Version Bump (`9.1.0` → `9.1.1`):** Updating `com.android.application` in `android/settings.gradle.kts` when ready will remove the need for `--android-skip-build-dependency-validation` in `flutter build`.
+
+---
+
+## 13. Post-Optimization Audio Overlap & Focus Hotfix (2026-12-13)
+
+- **Regression Note:** Reducing `_sfxPoolSize` from `8` → `4` and switching BGM mute/pause from `0.0` volume to `pause()`/`resume()` exposed latent `audioplayers_android` issues during gameplay: default `AndroidAudioFocus.gain` on SFX players stole audio focus from `_musicPlayer` (`WrappedPlayer.onLoss` paused native `MediaPlayer` while Dart state remained `PlayerState.playing`), and `SoundPoolPlayer`'s missing `onCompletion` left `4` round-robin slots stuck as `PlayerState.playing` and leaking `urlToPlayers` under `ReleaseMode.stop`.
+- **Follow-up Fix:** Configured explicit non-exclusive `AudioContext` (`AndroidAudioFocus.none` globally and per SFX player, `AndroidAudioFocus.gain` on `_musicPlayer`), restored an `8`-slot lazy SFX pool (`6` `lowLatency` + `2` `mediaPlayer` fanfare/overflow slots) with timer-free `inFlight` + duration tracking, released `lowLatency` slots cleanly on reuse, and added `test/services/audio_overlap_test.dart` (`67 / 67` tests passing, `17.5 MB` `arm64` release APK, `2,401 KB` post-gameplay Dalvik Heap on `RMX2001`).
