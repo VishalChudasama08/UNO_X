@@ -29,14 +29,14 @@ class CpuAi {
       return pool.first;
     }
 
+    final context = CpuTurnContext.from(hand: hand, opponents: opponents);
     return _selectByIntelligence<CardModel>(
       candidates: playableCards,
       intelligence: intelligence,
-      scorer: (card) => CpuDecisionEvaluator.scorePlayableCard(
+      scorer: (card) => CpuDecisionEvaluator.scorePlayableCardWithContext(
         card: card,
         hand: hand,
-        match: match,
-        opponents: opponents,
+        context: context,
         activePlayerCount: activePlayerCount,
         isFrozenColor: isFrozenColor,
       ),

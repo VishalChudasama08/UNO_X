@@ -26,6 +26,7 @@ class PlayerSeatChrome extends StatefulWidget {
     this.barLength = 376,
     this.cpuIntelligencePercent,
     this.hintsEnabled = true,
+    this.isPaused = false,
     this.onCallUno,
     this.onTapAim,
   });
@@ -46,6 +47,7 @@ class PlayerSeatChrome extends StatefulWidget {
   final double barLength;
   final int? cpuIntelligencePercent;
   final bool hintsEnabled;
+  final bool isPaused;
   final VoidCallback? onCallUno;
   final VoidCallback? onTapAim;
 
@@ -59,6 +61,8 @@ class _PlayerSeatChromeState extends State<PlayerSeatChrome>
   late final AnimationController _focusController;
   late final AnimationController _targetController;
 
+  bool get _shouldBlinkName => widget.isCurrentTurn && !widget.isPaused;
+
   @override
   void initState() {
     super.initState();
@@ -67,6 +71,7 @@ class _PlayerSeatChromeState extends State<PlayerSeatChrome>
       duration: const Duration(milliseconds: 300),
       lowerBound: 0.5,
       upperBound: 1.0,
+      value: 1.0,
     );
     _focusController = AnimationController(
       vsync: this,
@@ -78,7 +83,7 @@ class _PlayerSeatChromeState extends State<PlayerSeatChrome>
       value: widget.showTargetBadge ? 1.0 : 0.0,
     );
 
-    if (widget.isCurrentTurn) {
+    if (_shouldBlinkName) {
       _blinkController.repeat(reverse: true);
     }
   }
@@ -86,12 +91,15 @@ class _PlayerSeatChromeState extends State<PlayerSeatChrome>
   @override
   void didUpdateWidget(covariant PlayerSeatChrome oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.isCurrentTurn != oldWidget.isCurrentTurn) {
-      if (widget.isCurrentTurn) {
+    if (widget.isCurrentTurn && !oldWidget.isCurrentTurn) {
+      _focusController
+        ..reset()
+        ..forward();
+    }
+    final wasBlinking = oldWidget.isCurrentTurn && !oldWidget.isPaused;
+    if (_shouldBlinkName != wasBlinking) {
+      if (_shouldBlinkName) {
         _blinkController.repeat(reverse: true);
-        _focusController
-          ..reset()
-          ..forward();
       } else {
         _blinkController.stop();
         _blinkController.value = 1.0;
@@ -169,24 +177,21 @@ class _PlayerSeatChromeState extends State<PlayerSeatChrome>
           child: IgnorePointer(
             child: Transform.rotate(
               angle: statsRotationRad,
-              child: Opacity(
-                opacity: widget.isCurrentTurn ? 1.0 : 0.5,
-                child: AnimatedBuilder(
-                  animation: _focusController,
-                  builder: (context, child) {
-                    // 0.5s delay, then 0.2s up to 1.3x, 0.2s back to 1.0x
-                    final t = _focusController.value;
-                    double scale = 1.0;
-                    if (_focusController.isAnimating && t > 5 / 9) {
-                      final u = (t - 5 / 9) / (4 / 9);
-                      scale = u < 0.5
-                          ? 1.0 + 0.3 * (u * 2)
-                          : 1.3 - 0.3 * ((u - 0.5) * 2);
-                    }
-                    return Transform.scale(scale: scale, child: child);
-                  },
-                  child: _buildStatsContents(),
-                ),
+              child: AnimatedBuilder(
+                animation: _focusController,
+                builder: (context, child) {
+                  // 0.5s delay, then 0.2s up to 1.3x, 0.2s back to 1.0x
+                  final t = _focusController.value;
+                  double scale = 1.0;
+                  if (_focusController.isAnimating && t > 5 / 9) {
+                    final u = (t - 5 / 9) / (4 / 9);
+                    scale = u < 0.5
+                        ? 1.0 + 0.3 * (u * 2)
+                        : 1.3 - 0.3 * ((u - 0.5) * 2);
+                  }
+                  return Transform.scale(scale: scale, child: child);
+                },
+                child: _buildStatsContents(),
               ),
             ),
           ),
@@ -219,25 +224,36 @@ class _PlayerSeatChromeState extends State<PlayerSeatChrome>
     );
   }
 
+  static const _dimmedAlpha = AlwaysStoppedAnimation<double>(0.5);
+
   Widget _buildStatsContents() {
     final isFlippedTop = widget.direction == SeatDirection.top;
+    final seatAlpha = widget.isCurrentTurn ? 1.0 : 0.5;
+    final baseWhite = UnoTheme.white.withValues(alpha: seatAlpha);
+    final sepGreen = const Color(0xFF45D957).withValues(alpha: seatAlpha);
     final displayName =
         !widget.player.isHuman && widget.cpuIntelligencePercent != null
             ? '${widget.player.name} (${widget.cpuIntelligencePercent}%)'
             : widget.player.name;
 
-    final nameWidget = FadeTransition(
-      opacity: widget.isCurrentTurn
-          ? _blinkController
-          : const AlwaysStoppedAnimation(1.0),
-      child: Text(
-        displayName,
-        style: UnoTheme.textStyle(fontSize: 18),
-      ),
-    );
+    final Widget nameWidget = _shouldBlinkName
+        ? AnimatedBuilder(
+            animation: _blinkController,
+            builder: (context, _) => Text(
+              displayName,
+              style: UnoTheme.textStyle(
+                fontSize: 18,
+                color: UnoTheme.white.withValues(alpha: _blinkController.value),
+              ),
+            ),
+          )
+        : Text(
+            displayName,
+            style: UnoTheme.textStyle(fontSize: 18, color: baseWhite),
+          );
     final cardCountText = Text(
       '${widget.player.hand.length}C',
-      style: UnoTheme.textStyle(fontSize: 20),
+      style: UnoTheme.textStyle(fontSize: 20, color: baseWhite),
     );
     final separatorText = Padding(
       padding: const EdgeInsets.symmetric(horizontal: 5),
@@ -245,13 +261,13 @@ class _PlayerSeatChromeState extends State<PlayerSeatChrome>
         '|',
         style: UnoTheme.textStyle(
           fontSize: 20,
-          color: const Color(0xFF45D957),
+          color: sepGreen,
         ),
       ),
     );
     final pointsText = Text(
       '${widget.player.score}P',
-      style: UnoTheme.textStyle(fontSize: 20),
+      style: UnoTheme.textStyle(fontSize: 20, color: baseWhite),
     );
     final statsWidget = Row(
       mainAxisSize: MainAxisSize.min,
@@ -272,6 +288,7 @@ class _PlayerSeatChromeState extends State<PlayerSeatChrome>
             width: barW,
             height: 6,
             fit: BoxFit.fill,
+            opacity: widget.isCurrentTurn ? null : _dimmedAlpha,
           ),
           Positioned(
             top: isFlippedTop ? 26 : 0,
@@ -306,6 +323,7 @@ class _PlayerSeatChromeState extends State<PlayerSeatChrome>
 
     final shouldPulseUno =
         widget.hintsEnabled &&
+        !widget.isPaused &&
         widget.player.isHuman &&
         widget.player.hand.length == 1 &&
         !widget.player.unoCalled;
@@ -351,11 +369,10 @@ class _PlayerSeatChromeState extends State<PlayerSeatChrome>
           child: GestureDetector(
             onTap: widget.onTapAim,
             child: _BlinkingBadge(
-              child: Image.asset(
-                'assets/images/button_aim.png',
-                width: 53,
-                height: 50,
-              ),
+              assetPath: 'assets/images/button_aim.png',
+              width: 53,
+              height: 50,
+              animate: !widget.isPaused,
             ),
           ),
         ),
@@ -413,8 +430,17 @@ class _PlayerSeatChromeState extends State<PlayerSeatChrome>
 }
 
 class _BlinkingBadge extends StatefulWidget {
-  const _BlinkingBadge({required this.child});
-  final Widget child;
+  const _BlinkingBadge({
+    required this.assetPath,
+    required this.width,
+    required this.height,
+    this.animate = true,
+  });
+
+  final String assetPath;
+  final double width;
+  final double height;
+  final bool animate;
 
   @override
   State<_BlinkingBadge> createState() => _BlinkingBadgeState();
@@ -457,27 +483,54 @@ class _UnoPulseBadgeState extends State<_UnoPulseBadge>
 
 class _BlinkingBadgeState extends State<_BlinkingBadge>
     with SingleTickerProviderStateMixin {
-  late final AnimationController _controller;
+  AnimationController? _controller;
 
   @override
   void initState() {
     super.initState();
-    _controller = AnimationController(
+    if (widget.animate) {
+      _startBlink();
+    }
+  }
+
+  void _startBlink() {
+    _controller ??= AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 300),
       lowerBound: 0.5,
       upperBound: 1.0,
-    )..repeat(reverse: true);
+    );
+    if (!_controller!.isAnimating) {
+      _controller!.repeat(reverse: true);
+    }
+  }
+
+  @override
+  void didUpdateWidget(covariant _BlinkingBadge oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.animate != oldWidget.animate) {
+      if (widget.animate) {
+        _startBlink();
+      } else {
+        _controller?.dispose();
+        _controller = null;
+      }
+    }
   }
 
   @override
   void dispose() {
-    _controller.dispose();
+    _controller?.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    return FadeTransition(opacity: _controller, child: widget.child);
+    return Image.asset(
+      widget.assetPath,
+      width: widget.width,
+      height: widget.height,
+      opacity: _controller,
+    );
   }
 }

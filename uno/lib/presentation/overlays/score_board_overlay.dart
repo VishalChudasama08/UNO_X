@@ -168,35 +168,34 @@ class _ScoreBoardOverlayState extends State<ScoreBoardOverlay>
     final isWinner = player.index == widget.roundResult.winnerIndex;
     final startScore =
         isWinner ? player.score - widget.roundResult.pointsEarned : player.score;
+    final color = isWinner ? UnoTheme.highlightOrange : UnoTheme.white;
+    final style = UnoTheme.textStyle(fontSize: 21, color: color);
 
-    final rowContent = AnimatedBuilder(
-      animation: _scoreController,
-      builder: (context, _) {
-        final shownScore = isWinner
-            ? (startScore +
-                    widget.roundResult.pointsEarned * _scoreController.value)
-                .round()
-            : player.score;
-        final color = isWinner ? UnoTheme.highlightOrange : UnoTheme.white;
-        return Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            Flexible(
-              child: Text(
-                isWinner
-                    ? '${player.name} (+${widget.roundResult.pointsEarned}PTS)'
-                    : player.name,
-                overflow: TextOverflow.ellipsis,
-                style: UnoTheme.textStyle(fontSize: 21, color: color),
-              ),
-            ),
-            Text(
-              '${shownScore}PTS',
-              style: UnoTheme.textStyle(fontSize: 21, color: color),
-            ),
-          ],
-        );
-      },
+    final rowContent = Row(
+      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      children: [
+        Flexible(
+          child: Text(
+            isWinner
+                ? '${player.name} (+${widget.roundResult.pointsEarned}PTS)'
+                : player.name,
+            overflow: TextOverflow.ellipsis,
+            style: style,
+          ),
+        ),
+        if (isWinner)
+          AnimatedBuilder(
+            animation: _scoreController,
+            builder: (context, _) {
+              final shownScore = (startScore +
+                      widget.roundResult.pointsEarned * _scoreController.value)
+                  .round();
+              return Text('${shownScore}PTS', style: style);
+            },
+          )
+        else
+          Text('${player.score}PTS', style: style),
+      ],
     );
 
     if (!isWinner) return rowContent;
