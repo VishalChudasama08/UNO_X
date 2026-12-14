@@ -13,6 +13,7 @@ class SettingsHud extends StatefulWidget {
     this.hintsEnabled = true,
     this.onToggleHints,
     this.onExitPressed,
+    this.onOpenChanged,
   });
 
   final AudioService audioService;
@@ -20,6 +21,7 @@ class SettingsHud extends StatefulWidget {
   final bool hintsEnabled;
   final VoidCallback? onToggleHints;
   final VoidCallback? onExitPressed;
+  final ValueChanged<bool>? onOpenChanged;
 
   @override
   State<SettingsHud> createState() => _SettingsHudState();
@@ -28,13 +30,20 @@ class SettingsHud extends StatefulWidget {
 class _SettingsHudState extends State<SettingsHud> {
   bool _open = false;
 
+  void _setOpen(bool next) {
+    if (_open == next) return;
+    setState(() => _open = next);
+    widget.onOpenChanged?.call(next);
+  }
+
   void _toggleDrawer() {
     widget.audioService.playSfx(GameSound.button);
-    setState(() => _open = !_open);
+    _setOpen(!_open);
   }
 
   @override
   Widget build(BuildContext context) {
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
     return AnimatedBuilder(
       animation: widget.audioService,
       builder: (context, _) {
@@ -50,73 +59,113 @@ class _SettingsHudState extends State<SettingsHud> {
               tooltip: 'Settings',
               onTap: _toggleDrawer,
             ),
-            if (_open) ...[
-              const SizedBox(height: 8),
-              Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  _CompactVolumeSlider(
-                    value: widget.audioService.sfxVolume,
-                    enabled: sfxEnabled,
-                    onChanged: (v) => widget.audioService.setSfxVolume(v),
-                  ),
-                  const SizedBox(width: 6),
-                  _HudIconButton(
-                    assetPath: sfxEnabled
-                        ? 'assets/images/button_sound_off.png'
-                        : 'assets/images/button_sound_on.png',
-                    tooltip: sfxEnabled ? 'Mute SFX' : 'Unmute SFX',
-                    onTap: () {
-                      widget.audioService.toggleSfx();
-                    },
-                  ),
-                ],
-              ),
-              const SizedBox(height: 8),
-              Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  _CompactVolumeSlider(
-                    value: widget.audioService.musicVolume,
-                    enabled: musicEnabled,
-                    onChanged: (v) => widget.audioService.setMusicVolume(v),
-                  ),
-                  const SizedBox(width: 6),
-                  _HudIconButton(
-                    assetPath: musicEnabled
-                        ? 'assets/images/button_music_off.png'
-                        : 'assets/images/button_music_on.png',
-                    tooltip: musicEnabled ? 'Mute Music' : 'Unmute Music',
-                    onTap: () {
-                      widget.audioService.toggleMusic();
-                    },
-                  ),
-                ],
-              ),
-              const SizedBox(height: 8),
-              _HintToggleRow(
-                enabled: widget.hintsEnabled,
-                onTap: () {
-                  if (widget.onToggleHints != null) {
-                    widget.onToggleHints!();
-                  } else {
-                    widget.audioService.playSfx(GameSound.button);
-                  }
-                },
-              ),
-              if (widget.inGame) ...[
-                const SizedBox(height: 8),
-                _HudIconButton(
-                  assetPath: 'assets/images/button_exit.png',
-                  tooltip: 'Exit Game',
-                  onTap: () {
-                    widget.audioService.playSfx(GameSound.button);
-                    setState(() => _open = false);
-                    widget.onExitPressed?.call();
-                  },
+            if (_open)
+              TweenAnimationBuilder<double>(
+                tween: Tween<double>(begin: 0.94, end: 1.0),
+                duration: reduceMotion
+                    ? Duration.zero
+                    : const Duration(milliseconds: 140),
+                curve: Curves.easeOutCubic,
+                builder: (context, scale, child) => Transform.scale(
+                  scale: scale,
+                  alignment: Alignment.topRight,
+                  child: child,
                 ),
-              ],
-            ],
+                child: Padding(
+                  padding: const EdgeInsets.only(top: 6),
+                  child: Container(
+                    padding: const EdgeInsets.all(8),
+                    decoration: BoxDecoration(
+                      color: UnoTheme.panelDarkBlue.withValues(alpha: 0.96),
+                      borderRadius: BorderRadius.circular(16),
+                      border: Border.all(
+                        color: Colors.white38,
+                        width: 1.5,
+                      ),
+                      boxShadow: const [
+                        BoxShadow(
+                          color: Color(0x77000000),
+                          blurRadius: 12,
+                          offset: Offset(0, 4),
+                        ),
+                      ],
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.end,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            _CompactVolumeSlider(
+                              value: widget.audioService.sfxVolume,
+                              enabled: sfxEnabled,
+                              onChanged: (v) =>
+                                  widget.audioService.setSfxVolume(v),
+                            ),
+                            const SizedBox(width: 6),
+                            _HudIconButton(
+                              assetPath: sfxEnabled
+                                  ? 'assets/images/button_sound_off.png'
+                                  : 'assets/images/button_sound_on.png',
+                              tooltip: sfxEnabled ? 'Mute SFX' : 'Unmute SFX',
+                              onTap: () {
+                                widget.audioService.toggleSfx();
+                              },
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 6),
+                        Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            _CompactVolumeSlider(
+                              value: widget.audioService.musicVolume,
+                              enabled: musicEnabled,
+                              onChanged: (v) =>
+                                  widget.audioService.setMusicVolume(v),
+                            ),
+                            const SizedBox(width: 6),
+                            _HudIconButton(
+                              assetPath: musicEnabled
+                                  ? 'assets/images/button_music_off.png'
+                                  : 'assets/images/button_music_on.png',
+                              tooltip:
+                                  musicEnabled ? 'Mute Music' : 'Unmute Music',
+                              onTap: () {
+                                widget.audioService.toggleMusic();
+                              },
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 6),
+                        _HintToggleRow(
+                          enabled: widget.hintsEnabled,
+                          onTap: () {
+                            if (widget.onToggleHints != null) {
+                              widget.onToggleHints!();
+                            } else {
+                              widget.audioService.playSfx(GameSound.button);
+                            }
+                          },
+                        ),
+                        if (widget.inGame) ...[
+                          const SizedBox(height: 6),
+                          _HudIconButton(
+                            assetPath: 'assets/images/button_exit.png',
+                            tooltip: 'Exit Game',
+                            onTap: () {
+                              widget.audioService.playSfx(GameSound.button);
+                              _setOpen(false);
+                              widget.onExitPressed?.call();
+                            },
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                ),
+              ),
           ],
         );
       },

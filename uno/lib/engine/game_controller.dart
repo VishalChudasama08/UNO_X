@@ -131,6 +131,7 @@ class GameController extends ChangeNotifier {
   int? lockedTargetPlayerBadge;
   int? revealedOpponentIndex;
   int? rouletteHighlightedColorIndex;
+  int? inFlightDiscardCardId;
   String? guidePrompt;
   RoundScoreResult? lastRoundResult;
 
@@ -341,10 +342,17 @@ class GameController extends ChangeNotifier {
           (data['lockedTargetPlayerBadge'] as num?)?.toInt();
       revealedOpponentIndex = (data['revealedOpponentIndex'] as num?)?.toInt();
       rouletteHighlightedColorIndex = null;
+      inFlightDiscardCardId = null;
       guidePrompt = data['guidePrompt'] as String?;
       final lrJson = data['lastRoundResult'] as Map<String, dynamic>?;
       lastRoundResult =
           lrJson == null ? null : RoundScoreResult.fromJson(lrJson);
+
+      if (savedPhase == GamePhase.animating &&
+          _deckManager.topDiscardCard != null &&
+          match.color == null) {
+        _updateMatchFromCard(_deckManager.topDiscardCard!);
+      }
 
       // Normalize transient phase immediately before async continuation.
       if (savedPhase == GamePhase.animating) {
@@ -454,6 +462,7 @@ class GameController extends ChangeNotifier {
     lockedTargetPlayerBadge = null;
     revealedOpponentIndex = null;
     rouletteHighlightedColorIndex = null;
+    inFlightDiscardCardId = null;
     guidePrompt = null;
     lastRoundResult = null;
     _notify();
@@ -510,6 +519,7 @@ class GameController extends ChangeNotifier {
     lockedTargetPlayerBadge = null;
     revealedOpponentIndex = null;
     rouletteHighlightedColorIndex = null;
+    inFlightDiscardCardId = null;
     guidePrompt = null;
     lastRoundResult = null;
 
@@ -554,9 +564,19 @@ class GameController extends ChangeNotifier {
   }
 
   Future<void> _flipOpeningDiscardCard(int token) async {
+    final maxAttempts = _deckManager.drawPile.length;
+    var attempts = 0;
     while (_isValidSession(token)) {
       final card = _deckManager.takeNextDrawCard();
       if (card == null) break;
+
+      if (card.type.excludesFirstDiscard &&
+          attempts < maxAttempts &&
+          _deckManager.drawPile.isNotEmpty) {
+        attempts++;
+        _deckManager.returnCardToDrawPile(card);
+        continue;
+      }
 
       _deckManager.discardPile.add(card);
       _emit(const SoundEvent(GameSound.cardFlip));
@@ -566,10 +586,6 @@ class GameController extends ChangeNotifier {
       _notify();
       await _delay(_timing.cardMove);
       if (!_isValidSession(token)) return;
-
-      if (card.type.excludesFirstDiscard) {
-        continue;
-      }
 
       _emit(DirectionChangedEvent(isReversed: turn.reverse));
       _emit(SoundEvent(
@@ -661,6 +677,7 @@ class GameController extends ChangeNotifier {
 
     players[playerIndex].hand.remove(card);
     _deckManager.discardPile.add(card);
+    inFlightDiscardCardId = card.id;
     if (flipReveal) {
       _emit(const SoundEvent(GameSound.cardFlip));
     }
@@ -670,11 +687,13 @@ class GameController extends ChangeNotifier {
       card: card,
       flipReveal: flipReveal,
     ));
-    _updateMatchFromCard(card);
     _notify();
 
     await _delay(_timing.cardMove);
     if (!_isValidSession(token)) return;
+    inFlightDiscardCardId = null;
+    _updateMatchFromCard(card);
+    _notify();
     await _checkDiscardCard(token, card.type);
   }
 

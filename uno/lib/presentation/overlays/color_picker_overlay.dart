@@ -27,6 +27,58 @@ class ColorPickerOverlay extends StatelessWidget {
     final cx = stageWidth / 2;
     final cy = stageHeight / 2;
 
+    if (!isHumanPicking) {
+      return Positioned(
+        left: cx - 122,
+        top: cy + 54,
+        width: 244,
+        child: IgnorePointer(
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            decoration: BoxDecoration(
+              color: UnoTheme.panelDarkBlue.withValues(alpha: 0.94),
+              borderRadius: BorderRadius.circular(18),
+              border: Border.all(color: Colors.white54, width: 2),
+              boxShadow: const [
+                BoxShadow(
+                  color: Color(0x66000000),
+                  blurRadius: 10,
+                  offset: Offset(0, 4),
+                ),
+              ],
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                  children: [
+                    for (var i = 0; i < CardColor.values.length; i++)
+                      HorizontalSpriteFrame(
+                        assetPath: 'assets/sprites/item_colors.png',
+                        frameIndex: rouletteHighlightedIndex == i ? i : i + 4,
+                        frameCount: 8,
+                        width: 40,
+                        height: 40,
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 4),
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    'PICKING COLORS',
+                    style: UnoTheme.textStyle(fontSize: 15),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
+
     return Positioned(
       left: cx - 144,
       top: cy - 155,
@@ -62,7 +114,7 @@ class ColorPickerOverlay extends StatelessWidget {
             right: 0,
             child: Center(
               child: Text(
-                isHumanPicking ? 'PICK COLORS' : 'PICKING COLORS',
+                'PICK COLORS',
                 style: UnoTheme.textStyle(fontSize: 26),
               ),
             ),

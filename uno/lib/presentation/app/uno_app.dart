@@ -215,6 +215,12 @@ class _UnoAppState extends State<UnoApp> with WidgetsBindingObserver {
     unawaited(_gameController.startMatch(_config));
   }
 
+  void _onSettingsOpenChanged(bool open) {
+    if (_screen == AppScreen.game && !_showExitDialog) {
+      _gameController.setPaused(open);
+    }
+  }
+
   void _openGamePauseDialog() {
     if (_screen != AppScreen.game) return;
     _gameController.setPaused(true);
@@ -309,8 +315,11 @@ class _UnoAppState extends State<UnoApp> with WidgetsBindingObserver {
           hintsEnabled: _hintsEnabled,
           onToggleHints: _toggleHints,
           onExitPressed: _openGamePauseDialog,
+          onSettingsOpenChanged: _onSettingsOpenChanged,
           child: AnimatedSwitcher(
             duration: const Duration(milliseconds: GameConstants.pageFadeMs),
+            switchInCurve: const Interval(0.45, 1.0, curve: Curves.easeOut),
+            switchOutCurve: const Interval(0.0, 0.45, curve: Curves.easeIn),
             child: switch (_screen) {
               AppScreen.main => Stack(
                   key: const ValueKey('screen_main'),

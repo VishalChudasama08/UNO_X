@@ -40,14 +40,27 @@ class _UnoCardWidgetState extends State<UnoCardWidget>
   AnimationController? _blinkController;
   late bool _renderedFaceUp;
 
-  bool get _shouldBlink => widget.highlighted && widget.blinkEnabled;
+  bool _disableAnimations = false;
+  int _pulseCyclesRemaining = 0;
+
+  bool get _shouldBlink =>
+      widget.highlighted && widget.blinkEnabled && !_disableAnimations;
 
   @override
   void initState() {
     super.initState();
     _renderedFaceUp = widget.faceUp;
-    if (_shouldBlink) {
-      _ensureBlinkController().repeat(reverse: true);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final disabled = MediaQuery.disableAnimationsOf(context);
+    if (disabled != _disableAnimations) {
+      _disableAnimations = disabled;
+      _syncHighlightPulse();
+    } else if (_shouldBlink && _blinkController == null && _pulseCyclesRemaining == 0) {
+      _syncHighlightPulse();
     }
   }
 
@@ -55,12 +68,42 @@ class _UnoCardWidgetState extends State<UnoCardWidget>
     return _blinkController ??= AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: GameConstants.blinkHalfMs),
-      lowerBound: 0.5,
+      lowerBound: 0.55,
       upperBound: 1.0,
-    );
+      value: 1.0,
+    )..addStatusListener(_onBlinkStatus);
+  }
+
+  void _onBlinkStatus(AnimationStatus status) {
+    final controller = _blinkController;
+    if (controller == null || !_shouldBlink) return;
+    if (status == AnimationStatus.dismissed) {
+      controller.forward();
+    } else if (status == AnimationStatus.completed) {
+      if (_pulseCyclesRemaining > 0) {
+        _pulseCyclesRemaining--;
+        controller.reverse();
+      }
+      // Stops cleanly at 1.0 (full crisp highlight, zero idle frames).
+    }
+  }
+
+  void _syncHighlightPulse() {
+    if (_shouldBlink) {
+      _pulseCyclesRemaining = 0;
+      _ensureBlinkController().reverse(from: 1.0);
+    } else {
+      _pulseCyclesRemaining = 0;
+      _disposeBlinkController();
+    }
   }
 
   void _startFlipAnimation({required bool toFaceUp}) {
+    if (_disableAnimations) {
+      _disposeFlipController();
+      _renderedFaceUp = toFaceUp;
+      return;
+    }
     final controller = _flipController ??= AnimationController(
       vsync: this,
       duration: const Duration(
@@ -115,6 +158,7 @@ class _UnoCardWidgetState extends State<UnoCardWidget>
     final controller = _blinkController;
     if (controller != null) {
       _blinkController = null;
+      controller.removeStatusListener(_onBlinkStatus);
       controller.dispose();
     }
   }
@@ -129,13 +173,10 @@ class _UnoCardWidgetState extends State<UnoCardWidget>
       _startFlipAnimation(toFaceUp: widget.faceUp);
     }
 
-    final wasBlinking = oldWidget.highlighted && oldWidget.blinkEnabled;
-    if (_shouldBlink != wasBlinking) {
-      if (_shouldBlink) {
-        _ensureBlinkController().repeat(reverse: true);
-      } else {
-        _disposeBlinkController();
-      }
+    final wasHighlightedActive =
+        oldWidget.highlighted && oldWidget.blinkEnabled && !_disableAnimations;
+    if (_shouldBlink != wasHighlightedActive) {
+      _syncHighlightPulse();
     }
   }
 
