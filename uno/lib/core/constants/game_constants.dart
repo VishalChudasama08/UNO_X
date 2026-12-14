@@ -29,7 +29,7 @@ class GameConstants {
   // Snappy mobile animation & turn pacing values (in milliseconds).
   static const int cardMoveMs = 180;
   static const int cardDealMs = 130;
-  static const int cardFlipHalfMs = 150;
+  static const int cardFlipHalfMs = 90;
   static const int aiThinkMs = 950;
   static const int aiPostDrawPlayMs = 200;
   static const int lastCardCallTimerMs = 2000;

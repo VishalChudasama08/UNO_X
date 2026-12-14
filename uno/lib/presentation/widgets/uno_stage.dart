@@ -23,6 +23,7 @@ class UnoStage extends StatelessWidget {
     this.hintsEnabled = true,
     this.onToggleHints,
     this.onExitPressed,
+    this.onSettingsOpenChanged,
   });
 
   final AudioService audioService;
@@ -33,6 +34,7 @@ class UnoStage extends StatelessWidget {
   final bool hintsEnabled;
   final VoidCallback? onToggleHints;
   final VoidCallback? onExitPressed;
+  final ValueChanged<bool>? onSettingsOpenChanged;
 
   static StageGeometry computeGeometry(Size available) {
     const stageW = GameConstants.portraitStageW; // 768
@@ -100,6 +102,7 @@ class UnoStage extends StatelessWidget {
                             hintsEnabled: hintsEnabled,
                             onToggleHints: onToggleHints,
                             onExitPressed: onExitPressed,
+                            onOpenChanged: onSettingsOpenChanged,
                           ),
                         ),
                       ],
@@ -134,6 +137,7 @@ class UnoStage extends StatelessWidget {
                                 hintsEnabled: hintsEnabled,
                                 onToggleHints: onToggleHints,
                                 onExitPressed: onExitPressed,
+                                onOpenChanged: onSettingsOpenChanged,
                               ),
                             ),
                           ],

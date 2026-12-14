@@ -38,6 +38,13 @@ class DeckManager {
     return drawPile.removeAt(0);
   }
 
+  /// Inserts [card] back into a random position inside `drawPile` (e.g., when
+  /// an excluded starter card like Wild Draw 4 is drawn as opening discard).
+  void returnCardToDrawPile(CardModel card) {
+    final insertIdx = drawPile.isEmpty ? 0 : _random.nextInt(drawPile.length + 1);
+    drawPile.insert(insertIdx, card);
+  }
+
   /// Moves discard cards back to `drawPile` and shuffles.
   /// Preserves the top 2 discard cards when available (matching `uno_vertical`),
   /// and falls back to preserving only the top 1 active card when `drawPile`

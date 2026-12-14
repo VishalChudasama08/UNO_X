@@ -216,7 +216,16 @@ class OptionsScreenState extends State<OptionsScreen> {
             }
             widget.onStartGame();
           },
-          child: Image.asset('assets/images/button_start.png', width: 253, height: 78),
+          child: ColorFiltered(
+            colorFilter: isUnoX
+                ? const ColorFilter.mode(Color(0x9904214D), BlendMode.srcATop)
+                : const ColorFilter.mode(Colors.transparent, BlendMode.dst),
+            child: Image.asset(
+              'assets/images/button_start.png',
+              width: 253,
+              height: 78,
+            ),
+          ),
         ),
       ),
       Positioned(

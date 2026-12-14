@@ -32,8 +32,16 @@ class _ResultScreenState extends State<ResultScreen>
     _rankedPlayers = _computeRankedPlayers();
     _scoreController = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 500),
+      duration: const Duration(milliseconds: 220),
     )..forward();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _scoreController.value = 1.0;
+    }
   }
 
   @override
@@ -218,13 +226,9 @@ class _ResultScreenState extends State<ResultScreen>
               ),
             ],
           ),
-          AnimatedBuilder(
-            animation: _scoreController,
-            builder: (context, _) {
-              final animatedScore =
-                  (player.score * _scoreController.value).round();
-              return Text('$animatedScore PTS', style: scoreStyle);
-            },
+          FadeTransition(
+            opacity: _scoreController,
+            child: Text('${player.score} PTS', style: scoreStyle),
           ),
         ],
       ),

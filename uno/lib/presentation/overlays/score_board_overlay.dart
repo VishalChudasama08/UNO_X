@@ -34,29 +34,56 @@ class _ScoreBoardOverlayState extends State<ScoreBoardOverlay>
   late final AnimationController _scoreController;
   late final AnimationController _blinkController;
   Timer? _scoreDelayTimer;
+  int _winnerPulseRemaining = 2;
 
   @override
   void initState() {
     super.initState();
     _fadeController = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 500),
+      duration: const Duration(milliseconds: 320),
     )..forward();
 
     _scoreController = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 500),
     );
-    _scoreDelayTimer = Timer(const Duration(milliseconds: 1000), () {
+    _scoreDelayTimer = Timer(const Duration(milliseconds: 700), () {
       if (mounted) _scoreController.forward();
     });
 
     _blinkController = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 300),
-      lowerBound: 0.6,
+      duration: const Duration(milliseconds: 280),
+      lowerBound: 0.65,
       upperBound: 1.0,
-    )..repeat(reverse: true);
+      value: 1.0,
+    )..addStatusListener(_onBlinkStatus);
+    _blinkController.reverse(from: 1.0);
+  }
+
+  void _onBlinkStatus(AnimationStatus status) {
+    if (status == AnimationStatus.dismissed) {
+      _blinkController.forward();
+    } else if (status == AnimationStatus.completed &&
+        _winnerPulseRemaining > 0) {
+      _winnerPulseRemaining--;
+      _blinkController.reverse();
+    }
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _scoreDelayTimer?.cancel();
+      _fadeController.value = 1.0;
+      _scoreController.value = 1.0;
+      _winnerPulseRemaining = 0;
+      _blinkController
+        ..stop()
+        ..value = 1.0;
+    }
   }
 
   @override
@@ -64,7 +91,9 @@ class _ScoreBoardOverlayState extends State<ScoreBoardOverlay>
     _scoreDelayTimer?.cancel();
     _fadeController.dispose();
     _scoreController.dispose();
-    _blinkController.dispose();
+    _blinkController
+      ..removeStatusListener(_onBlinkStatus)
+      ..dispose();
     super.dispose();
   }
 
@@ -73,7 +102,7 @@ class _ScoreBoardOverlayState extends State<ScoreBoardOverlay>
     if (widget.roundResult.matchEnded) {
       return winner.index == 0
           ? 'YOU WIN THE GAME'
-          : '${winner.name} WIN THE GAME';
+          : '${winner.name} WINS THE GAME';
     }
     return winner.index == 0 ? 'YOU WIN THIS ROUND' : 'YOU LOSE THIS ROUND';
   }

@@ -27,6 +27,7 @@ class PlayerSeatChrome extends StatefulWidget {
     this.cpuIntelligencePercent,
     this.hintsEnabled = true,
     this.isPaused = false,
+    this.showDirectionArrow = true,
     this.onCallUno,
     this.onTapAim,
   });
@@ -48,6 +49,7 @@ class PlayerSeatChrome extends StatefulWidget {
   final int? cpuIntelligencePercent;
   final bool hintsEnabled;
   final bool isPaused;
+  final bool showDirectionArrow;
   final VoidCallback? onCallUno;
   final VoidCallback? onTapAim;
 
@@ -60,61 +62,99 @@ class _PlayerSeatChromeState extends State<PlayerSeatChrome>
   late final AnimationController _blinkController;
   late final AnimationController _focusController;
   late final AnimationController _targetController;
+  bool _disableAnimations = false;
+  int _namePulseCycles = 0;
 
-  bool get _shouldBlinkName => widget.isCurrentTurn && !widget.isPaused;
+  bool get _shouldBlinkName =>
+      widget.isCurrentTurn && !widget.isPaused && !_disableAnimations;
 
   @override
   void initState() {
     super.initState();
     _blinkController = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 300),
+      duration: const Duration(milliseconds: 260),
       lowerBound: 0.5,
       upperBound: 1.0,
       value: 1.0,
-    );
+    )..addStatusListener(_onNameBlinkStatus);
     _focusController = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 900),
+      duration: const Duration(milliseconds: 700),
     );
     _targetController = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 500),
+      duration: const Duration(milliseconds: 400),
       value: widget.showTargetBadge ? 1.0 : 0.0,
     );
+  }
 
+  void _onNameBlinkStatus(AnimationStatus status) {
+    if (!_shouldBlinkName) return;
+    if (status == AnimationStatus.dismissed) {
+      _blinkController.forward();
+    } else if (status == AnimationStatus.completed && _namePulseCycles > 0) {
+      _namePulseCycles--;
+      _blinkController.reverse();
+    }
+  }
+
+  void _triggerNamePulse() {
     if (_shouldBlinkName) {
-      _blinkController.repeat(reverse: true);
+      _namePulseCycles = 0;
+      _blinkController.reverse(from: 1.0);
+    } else {
+      _namePulseCycles = 0;
+      _blinkController
+        ..stop()
+        ..value = 1.0;
+    }
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final disabled = MediaQuery.disableAnimationsOf(context);
+    if (disabled != _disableAnimations) {
+      _disableAnimations = disabled;
+      _triggerNamePulse();
+    } else if (_shouldBlinkName &&
+        !_blinkController.isAnimating &&
+        _namePulseCycles == 0 &&
+        widget.isCurrentTurn) {
+      _triggerNamePulse();
     }
   }
 
   @override
   void didUpdateWidget(covariant PlayerSeatChrome oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.isCurrentTurn && !oldWidget.isCurrentTurn) {
+    if (widget.isCurrentTurn && !oldWidget.isCurrentTurn && !_disableAnimations) {
       _focusController
         ..reset()
         ..forward();
     }
-    final wasBlinking = oldWidget.isCurrentTurn && !oldWidget.isPaused;
+    final wasBlinking =
+        oldWidget.isCurrentTurn && !oldWidget.isPaused && !_disableAnimations;
     if (_shouldBlinkName != wasBlinking) {
-      if (_shouldBlinkName) {
-        _blinkController.repeat(reverse: true);
-      } else {
-        _blinkController.stop();
-        _blinkController.value = 1.0;
-      }
+      _triggerNamePulse();
     }
     if (widget.showTargetBadge && !oldWidget.showTargetBadge) {
-      _targetController
-        ..reset()
-        ..forward();
+      if (_disableAnimations) {
+        _targetController.value = 1.0;
+      } else {
+        _targetController
+          ..reset()
+          ..forward();
+      }
     }
   }
 
   @override
   void dispose() {
-    _blinkController.dispose();
+    _blinkController
+      ..removeStatusListener(_onNameBlinkStatus)
+      ..dispose();
     _focusController.dispose();
     _targetController.dispose();
     super.dispose();
@@ -198,25 +238,28 @@ class _PlayerSeatChromeState extends State<PlayerSeatChrome>
         ),
 
         // Turn direction arrow (`item_arrow_sigle_small.png`) at inner corners
-        Positioned(
-          left: arrowPos.dx - 17,
-          top: arrowPos.dy - 17,
-          width: 34,
-          height: 34,
-          child: IgnorePointer(
-            child: AnimatedRotation(
-              turns: arrowClockwiseTurns + (widget.isReversed ? 0.5 : 0.0),
-              duration: const Duration(milliseconds: 350),
-              curve: Curves.easeOutCubic,
-              child: Image.asset(
-                'assets/images/item_arrow_sigle_small.png',
-                width: 34,
-                height: 34,
-                fit: BoxFit.contain,
+        if (widget.showDirectionArrow)
+          Positioned(
+            left: arrowPos.dx - 17,
+            top: arrowPos.dy - 17,
+            width: 34,
+            height: 34,
+            child: IgnorePointer(
+              child: AnimatedRotation(
+                turns: arrowClockwiseTurns + (widget.isReversed ? 0.5 : 0.0),
+                duration: _disableAnimations
+                    ? Duration.zero
+                    : const Duration(milliseconds: 350),
+                curve: Curves.easeOutCubic,
+                child: Image.asset(
+                  'assets/images/item_arrow_sigle_small.png',
+                  width: 34,
+                  height: 34,
+                  fit: BoxFit.contain,
+                ),
               ),
             ),
           ),
-        ),
 
         // Badge slot: UNO Call / Called / Aim / Target / Skip / Eliminated
         ..._buildBadgeSlot(badgePos),
@@ -457,6 +500,7 @@ class _UnoPulseBadge extends StatefulWidget {
 class _UnoPulseBadgeState extends State<_UnoPulseBadge>
     with SingleTickerProviderStateMixin {
   late final AnimationController _controller;
+  bool _disableAnimations = false;
 
   @override
   void initState() {
@@ -466,7 +510,24 @@ class _UnoPulseBadgeState extends State<_UnoPulseBadge>
       duration: const Duration(milliseconds: 220),
       lowerBound: 0.95,
       upperBound: 1.25,
-    )..repeat(reverse: true);
+      value: 1.0,
+    );
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final disabled = MediaQuery.disableAnimationsOf(context);
+    if (disabled != _disableAnimations) {
+      _disableAnimations = disabled;
+    }
+    if (_disableAnimations) {
+      _controller
+        ..stop()
+        ..value = 1.0;
+    } else if (!_controller.isAnimating) {
+      _controller.repeat(reverse: true);
+    }
   }
 
   @override
@@ -484,12 +545,20 @@ class _UnoPulseBadgeState extends State<_UnoPulseBadge>
 class _BlinkingBadgeState extends State<_BlinkingBadge>
     with SingleTickerProviderStateMixin {
   AnimationController? _controller;
+  bool _disableAnimations = false;
 
   @override
-  void initState() {
-    super.initState();
-    if (widget.animate) {
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final disabled = MediaQuery.disableAnimationsOf(context);
+    if (disabled != _disableAnimations) {
+      _disableAnimations = disabled;
+    }
+    if (widget.animate && !_disableAnimations) {
       _startBlink();
+    } else {
+      _controller?.dispose();
+      _controller = null;
     }
   }
 
@@ -508,8 +577,10 @@ class _BlinkingBadgeState extends State<_BlinkingBadge>
   @override
   void didUpdateWidget(covariant _BlinkingBadge oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.animate != oldWidget.animate) {
-      if (widget.animate) {
+    final shouldAnimate = widget.animate && !_disableAnimations;
+    final wasAnimating = oldWidget.animate && !_disableAnimations;
+    if (shouldAnimate != wasAnimating) {
+      if (shouldAnimate) {
         _startBlink();
       } else {
         _controller?.dispose();
